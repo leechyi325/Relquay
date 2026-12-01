@@ -52,12 +52,14 @@ https://github.com/user-attachments/assets/f049a6e0-826f-4ae6-9f05-81e6abdf6efc
 | 能力 | 使用场景 |
 | --- | --- |
 | 双代理对话 | 选择 Claude Code 或 Codex，创建/恢复/重命名会话，切换模型与思考程度 |
+| 快速命令与 Skills | 一个按钮列出当前会话可用的全部命令与 Skills（含新装的、项目里的、插件的），搜索后点一下填入输入框，不用再记 `/xx` 或 `$xx` 的写法 |
 | 操作审阅 | 在手机上查看命令、变更和问题，明确批准、拒绝或回答 |
 | 文件与附件 | 上传手机文件、引用服务器文件，自定义文件模块及多个目录 |
 | 结果预览 | 查看图片、音视频、Markdown 和隔离 HTML，下载原文件 |
 | 触屏终端 | 中文命令编辑、快捷命令、复制、列宽与横向查看，断线后附着原 tmux shell |
 | 后台任务 | 排队执行构建、测试或批处理，查看日志、取消、编辑记录和复制重跑 |
 | 用量与提醒 | 查看账号额度与按会话 Token；主动开启 Android 完成/待批准提醒 |
+| 服务器监测 | 内存、CPU 负载与各分区磁盘占用；空间紧张时首页提示，避免写满磁盘让任务悄悄失败 |
 | 代理配置 | 引导式配置与源码编辑，管理用户级 Skills、MCP 和插件 |
 
 ## 界面预览
@@ -76,7 +78,7 @@ https://github.com/user-attachments/assets/f049a6e0-826f-4ae6-9f05-81e6abdf6efc
 
 项目与 GitHub 仓库均已更名为 **Relquay · 云渡**。已有实例升级时保留原数据目录与服务名；本地仓库可运行 `git remote set-url origin https://github.com/leechyi325/Relquay.git` 更新远程地址。
 
-当前源码版本 **0.4.10**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
+当前源码版本 **0.4.11**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
 
 ### 第一步：准备环境
 
@@ -147,14 +149,14 @@ npm run build
 npm run server:package
 ```
 
-生成 `artifacts/relquay-server-0.4.10.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
+生成 `artifacts/relquay-server-0.4.11.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
 
 收到包与校验文件后，在两者所在目录执行：
 
 ```bash
-sha256sum -c relquay-server-0.4.10.tar.gz.sha256
+sha256sum -c relquay-server-0.4.11.tar.gz.sha256
 mkdir -p "$HOME/relquay/app"
-tar -xzf relquay-server-0.4.10.tar.gz --strip-components=1 -C "$HOME/relquay/app"
+tar -xzf relquay-server-0.4.11.tar.gz --strip-components=1 -C "$HOME/relquay/app"
 cd "$HOME/relquay/app"
 npm ci --include=dev
 npm ci --prefix upstream
@@ -221,7 +223,7 @@ curl -f http://127.0.0.1:3080/api/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/api/files
 ```
 
-应分别得到健康 JSON（0.4.10）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
+应分别得到健康 JSON（0.4.11）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
 
 #### 5. 配置 HTTPS 与后台常驻
 
@@ -324,10 +326,18 @@ docs/      安装、使用、配置和维护说明（media/ 为首页演示成�
 ## 更新记录
 
 <details>
-<summary>展开版本历史（当前 0.4.10）</summary>
+<summary>展开版本历史（当前 0.4.11）</summary>
 
 
-按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.10。
+按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.11。
+
+### 0.4.11 · 2026-12-01
+
+- 快速命令面板适配新安装的 Skill：服务器直接向 Claude Code 读取当前会话目录下可用的全部斜杠命令（用户与项目 Skills、自定义命令、各插件的命令和 Skills，如 `/插件名:命令`），不再只列内置命令；新装的 Skill 刷新即出现，无需适配。面板增加搜索、按来源分组与筛选，点一下把命令填入输入框并聚焦；键入 `/` 的联想同样覆盖这些命令，并支持按别名和不带插件前缀的短名查找。读取只启动进程取清单，不调用模型、不消耗额度。读取失败时退回到只列自定义命令。
+- 服务器监测新增磁盘空间：「工作台设置」里内存、CPU 负载之外增加磁盘占用条，按分区各一条（工作区与主目录在同一分区时合并），已用百分比与服务器上 `df` 一致；剩余不足 10% 或 5 GB 变橙色、不足 5% 或 1 GB 变红，并在首页（任意屏宽）显示提示横幅，点「查看」直达该面板。此前手机宽度下首页的「剩余空间」一格被隐藏，磁盘情况在手机上看不到。`/api/status` 新增 `disks`，原 `diskFree` / `diskTotal` 保持不变，旧版 App 与旧版服务器可以混用。不发送系统通知（新增通知类型需要同步发布新 APK，见路线图）。
+- Codex 同步适配：面板列出 Codex App Server（`skills/list`）报告的 Skills，包括用户级、仓库 `.agents/skills`、插件和系统内置的，按 Codex 的习惯用 `$名称` 调用，键入 `$` 同样有联想；发送时服务器把消息里提到的 Skill 作为结构化 `skill` 输入交给 Codex（实测只注入一次，同名 Skill 不会选错）。
+- Android versionCode 18，与 0.4.10 同一签名，可直接覆盖安装；网页界面打包在 APK 内，需安装新版 APK 才能看到新的命令面板和磁盘占用条（服务器接口向前兼容，旧 App 连新服务器不受影响）。
+- 版本号随这次发布升到 0.4.11；功能本身已于同日先部署到运行实例。
 
 ### 0.4.10 · 2026-11-28
 

@@ -55,3 +55,28 @@ test('Codex /compact uses the native compaction request and refuses an empty thr
   assert.equal(methods.filter(method => method === 'turn/start').length, 1);
   assert.ok(bridge.history('compact-one').messages.some(e => e.kind === 'tool_use' && e.toolName === 'contextCompaction'));
 });
+
+test('Codex $skill mentions add the structured skill item once, and only for skills that exist', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cv-codex-skill-')), log = path.join(dir, 'frames.jsonl');
+  const bridge = new CodexBridge(dir, process.execPath, [path.resolve('tests/codex-fixture.mjs'), log]);
+  t.after(async () => { bridge.close(); await new Promise(r => setTimeout(r, 30)); await fs.rm(dir, { recursive: true, force: true }); });
+  bridge.register('skill-one', dir);
+  const listed = await bridge.skills(dir);
+  assert.deepEqual(listed.map(skill => skill.name), ['imagegen', 'my-skill', 'repo-skill', 'off-skill', 'demo:paper']);
+  const run = async (text: string) => {
+    await bridge.send('skill-one', text);
+    await until(() => bridge.approvals.size === 1);
+    bridge.approve(String([...bridge.approvals.values()][0].event.requestId), true);
+    await until(() => !bridge.sessions.get('skill-one')!.processing);
+  };
+  await run('$imagegen 画一只猫，再用 $my-skill. 整理，$off-skill 与 $missing 不存在，价格 US$5 不是 skill');
+  await run('$demo:paper 写摘要');
+  await run('没有提到任何 skill');
+  const turns = (await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).filter(frame => frame.method === 'turn/start').map(frame => frame.params.input);
+  assert.deepEqual(turns[0].filter((item: { type: string }) => item.type === 'skill'), [
+    { type: 'skill', name: 'imagegen', path: '/skills/.system/imagegen/SKILL.md' }, { type: 'skill', name: 'my-skill', path: '/skills/my-skill/SKILL.md' }
+  ], 'trailing punctuation is ignored; disabled, unknown and $5 are not skills');
+  assert.equal(turns[0][0].type, 'text'); assert.match(turns[0][0].text, /^\$imagegen/, 'the text keeps the $ mention, which is what makes Codex inject the skill');
+  assert.deepEqual(turns[1].filter((item: { type: string }) => item.type === 'skill').map((item: { name: string }) => item.name), ['demo:paper']);
+  assert.equal(turns[2].filter((item: { type: string }) => item.type === 'skill').length, 0);
+});

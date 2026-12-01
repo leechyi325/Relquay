@@ -11,6 +11,8 @@ import { validateModel } from './models.ts';
 import { HttpError } from './files.ts';
 import { appVersion, productName } from '../shared/config.ts';
 import { codexAccount, unavailableUsage, type AccountUsage } from '../shared/usage.ts';
+import type { CodexSkill } from '../shared/commands.ts';
+type SkillRecord = CodexSkill & { path: string };
 
 type Session = { id: string; cwd: string; title?: string; projectDisplayName?: string; threadId?: string; turnId?: string; seq: number; processing: boolean; events: ChatEvent[] };
 type Approval = { rpcId: string | number; sessionId: string; event: ChatEvent; questions?: boolean };
@@ -133,6 +135,18 @@ export class CodexBridge {
     } while (cursor && data.length < 1000);
     this.modelCache = { data, expires: Date.now() + 60000 }; return data;
   }
+  /** 当前目录下 Codex 能用的 Skill（含用户级、仓库级、插件与系统内置）；列表展示时强制重新扫描，新装的立刻可见。 */
+  async skills(cwd: string, reload = true): Promise<SkillRecord[]> {
+    await this.start();
+    const result = await this.request<{ data?: { skills?: SkillRecord[] }[] }>('skills/list', { cwds: [cwd], forceReload: reload }, 15000);
+    return (result.data ?? []).flatMap(entry => entry.skills ?? []).filter(skill => skill && typeof skill.name === 'string' && typeof skill.path === 'string');
+  }
+  /** 文字里写了 `$名称` 时，同时带上结构化的 skill 项：服务器据此读取对应 SKILL.md，同名 Skill 也不会选错。读不到列表时只发文字，`$名称` 本身仍会被 Codex 识别。 */
+  private async skillInputs(cwd: string, content: string) {
+    const mentioned = new Set([...content.matchAll(/(?:^|[^\w$])\$([A-Za-z0-9][\w.:-]*)/g)].flatMap(match => [match[1], match[1].replace(/[.:-]+$/, '')]));
+    if (!mentioned.size) return [];
+    try { return (await this.skills(cwd, false)).filter(skill => skill.enabled !== false && mentioned.has(skill.name)).map(skill => ({ type: 'skill', name: skill.name, path: skill.path })); } catch { return []; }
+  }
   async accountUsage(): Promise<AccountUsage> {
     if (this.accountCache && this.accountCache.expires > Date.now()) return this.accountCache.data;
     if (this.accountLoading) return this.accountLoading;
@@ -175,7 +189,7 @@ export class CodexBridge {
       }
       // /compact 走 App Server 的原生压缩接口；它同样会发出 turn/started 与 turn/completed。
       if (/^\/compact\s*$/.test(content)) { await this.request('thread/compact/start', { threadId: session.threadId }); this.watchCompact(session); return; }
-      const result = await this.request<{ turn: { id: string } }>('turn/start', { threadId: session.threadId, input: [{ type: 'text', text: withFileReferences(content, attachments) }, ...attachments.filter(nativeImage).map(item => ({ type: 'localImage', path: item.path }))], model: model ?? null, effort: effort ?? null, approvalPolicy, sandboxPolicy: { type: sandbox === 'danger-full-access' ? 'dangerFullAccess' : 'workspaceWrite' } });
+      const result = await this.request<{ turn: { id: string } }>('turn/start', { threadId: session.threadId, input: [{ type: 'text', text: withFileReferences(content, attachments) }, ...await this.skillInputs(session.cwd, content), ...attachments.filter(nativeImage).map(item => ({ type: 'localImage', path: item.path }))], model: model ?? null, effort: effort ?? null, approvalPolicy, sandboxPolicy: { type: sandbox === 'danger-full-access' ? 'dangerFullAccess' : 'workspaceWrite' } });
       session.turnId = result.turn.id; this.persist();
     } catch(e) { if (session.processing) this.finish(session, false, String(e)); }
   }

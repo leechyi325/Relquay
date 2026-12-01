@@ -8,6 +8,13 @@ createInterface({ input: process.stdin }).on('line', line => {
   if (frame.method === 'account/rateLimits/read') send({ id: frame.id, result: { rateLimitsByLimitId: { codex: { limitName: 'Codex', primary: { usedPercent: 24, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 7200 }, secondary: { usedPercent: 53, windowDurationMins: 10080, resetsAt: Math.floor(Date.now() / 1000) + 5 * 86400 } } } } });
   if (frame.method === 'account/usage/read') send({ id: frame.id, result: { summary: { lifetimeTokens: 125000 }, dailyUsageBuckets: [{ startDate: '2026-10-25', tokens: 4500 }] } });
   if (frame.method === 'model/list') send({ id: frame.id, result: { data: [{ id: 'test', model: 'test-model', displayName: 'Test Model', isDefault: true, defaultReasoningEffort: 'medium', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }], inputModalities: ['text', 'image'] }], nextCursor: null } });
+  if (frame.method === 'skills/list') send({ id: frame.id, result: { data: [{ cwd: frame.params.cwds?.[0] ?? '', errors: [], skills: [
+    { name: 'imagegen', description: 'Generate images', scope: 'system', enabled: true, pluginId: null, path: '/skills/.system/imagegen/SKILL.md', interface: { displayName: 'Image Gen', shortDescription: 'Make pictures' } },
+    { name: 'my-skill', description: 'Mine', scope: 'user', enabled: true, pluginId: null, path: '/skills/my-skill/SKILL.md' },
+    { name: 'repo-skill', description: 'Repo only', scope: 'repo', enabled: true, pluginId: null, path: '/repo/.agents/skills/repo-skill/SKILL.md' },
+    { name: 'off-skill', description: 'Disabled', scope: 'user', enabled: false, pluginId: null, path: '/skills/off-skill/SKILL.md' },
+    { name: 'demo:paper', description: 'Plugin skill', scope: 'user', enabled: true, pluginId: 'demo@market', path: '/plugins/demo/paper/SKILL.md' }
+  ] }] } });
   if (frame.method === 'thread/start') {
     if (frame.params.approvalPolicy !== 'on-request' || frame.params.sandbox !== 'workspace-write') process.exit(3);
     send({ id: frame.id, result: { thread: { id: 'fixture-thread' } } });

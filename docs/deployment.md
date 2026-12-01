@@ -1,6 +1,6 @@
 # 自托管部署与维护
 
-适用版本：**0.4.10 / Android versionCode 17**。[返回首页](../README.md) · [使用指南](user-guide.md) · [验证记录](validation.md)
+适用版本：**0.4.11 / Android versionCode 18**。[返回首页](../README.md) · [使用指南](user-guide.md) · [验证记录](validation.md)
 
 0.4.6 产品名改为 Relquay · 云渡。已有安装保留原目录、服务名、状态与环境变量值；无需重装服务器或清除 App 数据。新安装示例使用 `relquay` 目录，新构建 APK/服务端包使用同名前缀。GitHub 仓库现为 `leechyi325/Relquay`；已有本地 clone 可更新 origin，实例路径不随仓库名自动迁移。
 
@@ -14,6 +14,8 @@
 2. 用 `npm pack` 下载当前平台的原生包（按注册表 integrity 校验）到独立目录，不动正在使用的版本，也不动终端里的原生安装 `~/.local/bin/claude`。
 3. 验证：`--version` 号一致；再用**运行目录里 CloudCLI 实际使用的 Agent SDK**，以与 CloudCLI 相同的流式输入方式跑一轮 Haiku 对话（不保留会话），要求返回成功且初始化信息里有 `/compact`。
 4. 通过才原子切换软链接，保留最近 3 个版本；新会话和模型名称自动用上新版本，CloudCLI 与网关都不需要重启，正在运行的会话不受影响。未通过则继续用原版本，删掉候选版本，并把原因记入 `state/claude-update.json` 的 `rejected`，之后不再重复尝试该版本（等 Claude Code 出下一个版本，或升级 CloudCLI 后用 `--force` 重试）。
+
+快速命令面板依赖运行目录里的 `upstream/node_modules/@anthropic-ai/claude-agent-sdk`（随 CloudCLI 安装，`npm ci --prefix upstream` 已包含）和网关进程 PATH 上的 `claude`（`env.sh` 把 `claude-bin` 放在最前，即自动更新选定的版本）。两者读不到时面板只显示自定义命令，不影响对话。读取只启动一个短命进程，不消耗额度；Codex 的 Skill 清单走已常驻的 App Server，不需要额外配置。
 
 手动检查：`sudo systemctl start relquay-claude-update.service`，日志用 `journalctl -u relquay-claude-update`，结果在 `state/claude-update.json`。验证测不到的问题（例如审批交互的细节变化）出现后，回退到上一版本：`source ~/relquay/env.sh && cd "$RELQUAY_APP" && ./node_modules/.bin/tsx scripts/update-claude.ts --rollback`，被回退的版本同样记入 `rejected`。`claude-bin/claude` 软链接缺失时自动回退到 `upstream` 锁定版本。
 
@@ -197,12 +199,13 @@ VITE_STUDIO_ORIGIN=https://workspace.example.com:28443 npm run android:build
 
 脚本执行构建、Capacitor 同步和 `assembleDebug`，输出 `artifacts/relquay-<版本>-debug.apk`，并验证签名和 SHA-256。`VITE_STUDIO_ORIGIN` 仅设置新安装的初始入口，已保存的服务器优先。APK 和生成的 Android assets 不提交 Git。
 
-0.4.10 使用 versionCode 17，包名继续为 `xyz.leechyi.compileverse`。升级需同包名同签名以保留 Keystore、服务器列表和提醒状态；备份签名材料并验证覆盖安装。当前交付是 debug APK，正式签名与商店发布另行配置。
+0.4.11 使用 versionCode 18，包名继续为 `xyz.leechyi.compileverse`。升级需同包名同签名以保留 Keystore、服务器列表和提醒状态；备份签名材料并验证覆盖安装。当前交付是 debug APK，正式签名与商店发布另行配置。
 
 **CI 签名。** GitHub Actions 构建（`v*` 标签或手动运行）从仓库 Secrets 读取固定密钥：`RELQUAY_KEYSTORE_B64`（密钥库文件的 base64，用 `base64 -w0` 生成，不要手工复制）和 `RELQUAY_KEYSTORE_PASSWORD`；密钥别名为 `relquay`，可用 `RELQUAY_KEY_ALIAS` 覆盖。`android/app/build.gradle` 仅在设置了环境变量 `RELQUAY_KEYSTORE` 时用它签 debug 包，否则回退到本机默认 debug 签名。密钥库不进 Git，需单独备份（当前保存在构建服务器 `~/.relquay-signing/`）；丢失后新包无法覆盖安装。0.4.7 之前的包用的是各次构建的临时签名，所以升级到 0.4.7 需先卸载一次。通知采用用户主动开启的 `specialUse` 前台服务，商店分发仍需按相应审核要求申报。
 
 ## 升级后的重点复核
 
+- 0.4.11：快速命令面板读取 Claude Code 的命令清单依赖运行目录里的 Agent SDK 与 PATH 上的 `claude`，磁盘占用条读取工作区、主目录和状态目录所在分区；二者都只在网关（无需配置），APK 里的新界面需要安装新版 APK。升级后在设置面板确认出现磁盘条，在对话里打开快速命令确认能看到自己的 Skills。
 - 前后端和 Android 版本匹配；0.4.10 的思考过程折叠、草稿、消息/表格复制、图片放大与复制范围限制同样随 APK 内的网页发布，历史缓存只在网关（无需配置，查不到会话文件时自动不缓存；可用 `CLOUDCLI_DB` 指定 CloudCLI 数据库路径）；0.4.9 的问答目录、手机缓存、排队消息、文件跳转与删除需要新版 APK（网页界面打包在 APK 内），服务端新增 `/ws/events` 推送频道和 `state/message-queue.json`（排队消息，所有者可读写），升级前确认没有需要保留的排队内容；0.4.8 新增对话快速命令（需新版 APK），Claude Code 改由 `relquay-claude-update.timer` 验证后更新（运行目录需有 `claude-bin`、`claude-versions` 并更新 `env.sh` 的 PATH）；0.4.7 新增定时刷新 Claude 额度（默认关闭，状态保存在 `state/quota-refresh.json`），0.4.6 新增按会话统计与配置字段引导，旧 UI 不会因服务端升级自动替换。
 - 保留账号、模块、会话、Token 快照、通知游标和停用 MCP 暂存；旧会话没有用量快照时显示未知，不需要重建会话或重新授权全部账号。
 - 0.4.2 的终端协商主要在网关修复，旧 0.4.1 客户端也受益，升级后重连；0.4.4 的原生频道诊断和通知恢复需要安装新版 APK。

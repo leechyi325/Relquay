@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { WebSocket, WebSocketServer } from 'ws';
 import { z } from 'zod';
@@ -13,7 +14,10 @@ import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
 import { conversationCreateSchema, fileModuleSchema, locationSchema, type Conversation } from '../shared/protocol.ts';
 import { FileModules } from './modules.ts';
 import { Attachments, withFileReferences } from './attachments.ts';
-import { claudeAliases, cloudModels, validateModel } from './models.ts';
+import { claudeAliases, cloudModels, locate, validateModel } from './models.ts';
+import { ClaudeCommands, sdkCommandLoader } from './claude-commands.ts';
+import { classifyCodexSkills } from '../shared/commands.ts';
+import { diskVolumes } from './disks.ts';
 import { Files, HttpError, streamFile } from './files.ts';
 import { Extensions } from './extensions.ts';
 import { providerSchema, extensionName, mcpWriteSchema, skillWriteSchema, pluginIdSchema, docKindSchema, docWriteSchema } from '../shared/extensions.ts';
@@ -36,7 +40,7 @@ import type { ResolvedAttachment } from './attachments.ts';
 import type { ChatEvent } from '../shared/protocol.ts';
 
 const exec = promisify(execFile);
-type Config = { claudeCommand?: string; base: string; state: string; cloud: string; dist: string; origin: string; filebrowser?: string; envFile?: string; allowedDirectories?: string[]; cloudAssets?: string; clientOrigins?: string[]; codexCommand?: string; codexArgs?: string[]; claudeQuota?: ClaudeQuota; agentConfigs?: AgentConfigs; extensions?: Extensions; transcripts?: TranscriptPath };
+type Config = { claudeCommand?: string; base: string; state: string; cloud: string; dist: string; origin: string; filebrowser?: string; envFile?: string; allowedDirectories?: string[]; cloudAssets?: string; clientOrigins?: string[]; codexCommand?: string; codexArgs?: string[]; claudeQuota?: ClaudeQuota; agentConfigs?: AgentConfigs; extensions?: Extensions; transcripts?: TranscriptPath; claudeCommands?: ClaudeCommands };
 type LoginSession = { token: string; cloudToken: string; username: string; expires: number };
 const readBearer = (req: Request) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
 const readCookie = (req: Request) => /(?:^|;\s*)studio=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
@@ -48,6 +52,8 @@ export function createStudio(config: Config) {
   quotaRefresh.start();
   const modules = new FileModules(config.base, config.state, config.allowedDirectories);
   const extensions = config.extensions ?? new Extensions(config.state, agentConfigs, input => modules.directory(input));
+  // 与 CloudCLI 用同一个 Agent SDK 和同一个 claude 可执行文件，列表就是真实会话里能用的命令。
+  const claudeCommands = config.claudeCommands ?? new ClaudeCommands(sdkCommandLoader(fileURLToPath(new URL('../upstream/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs', import.meta.url)), () => locate(config.claudeCommand ?? 'claude')));
   const files = new Files(config.base, id => modules.root(id)), jobs = new Jobs(path.join(config.state, 'jobs'), files, config.envFile, job => notices.job(job));
   // Set once the queue exists; the Codex bridge may replay interrupted runs while it is being constructed.
   const hooks = { event: (_event: ChatEvent) => {} };
@@ -300,6 +306,13 @@ export function createStudio(config: Config) {
   app.get('/api/conversations/:id', asyncRoute(async (req, res) => {
     res.set('Cache-Control', 'no-store'); res.json(await conversation(String(req.params.id), res.locals.session.cloudToken));
   }));
+  app.get('/api/conversations/:id/commands', asyncRoute(async (req, res) => {
+    const info = await conversation(String(req.params.id), res.locals.session.cloudToken);
+    res.set('Cache-Control', 'no-store');
+    const directory = info.projectPath && existsSync(info.projectPath) ? info.projectPath : config.base;
+    if (info.provider === 'claude') { res.json(await claudeCommands.list(directory)); return; }
+    try { res.json(classifyCodexSkills(await codex.skills(directory))); } catch { throw new HttpError(502, '暂时无法读取 Codex 的 Skill 列表'); }
+  }));
   app.put('/api/conversations/:id', asyncRoute(async (req, res) => {
     const body = conversationRename.parse(req.body), token = res.locals.session.cloudToken;
     const current = await conversation(String(req.params.id), token);
@@ -375,7 +388,7 @@ export function createStudio(config: Config) {
     let cloudcli = false;
     try { cloudcli = (await fetch(config.cloud + '/api/auth/status', { signal: AbortSignal.timeout(2000) })).ok; } catch {}
     res.json({ hostname: os.hostname(), architecture: os.arch(), uptime: os.uptime(), cpu: os.loadavg()[0] / os.cpus().length,
-      memoryUsed: os.totalmem() - os.freemem(), memoryTotal: os.totalmem(), diskFree: Number(stat.bavail) * Number(stat.bsize), diskTotal: Number(stat.blocks) * Number(stat.bsize), providers, cloudcli, projectPath: path.join(config.base, 'project') });
+      memoryUsed: os.totalmem() - os.freemem(), memoryTotal: os.totalmem(), diskFree: Number(stat.bavail) * Number(stat.bsize), diskTotal: Number(stat.blocks) * Number(stat.bsize), disks: await diskVolumes([{ label: '工作区', path: config.base }, { label: '主目录', path: os.homedir() }, { label: '状态数据', path: config.state, quiet: true }]), providers, cloudcli, projectPath: path.join(config.base, 'project') });
   }));
   app.get('/api/files', asyncRoute(async (req, res) => res.json(await files.list(locationSchema.parse(req.query)))));
   app.post('/api/files/resolve', asyncRoute(async (req, res) => res.json({ path: await files.resolve(locationSchema.parse(req.body)), terminalRc: path.join(config.base, 'studio/terminal.rc') })));

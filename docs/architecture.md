@@ -1,6 +1,6 @@
 # 架构与合同
 
-适用版本：**0.4.10**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
+适用版本：**0.4.11**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
 
 ## 范围与数据流
 
@@ -26,7 +26,9 @@ CloudCLI 固定版本且未修改上游代码。自有 Codex 会话使用 `initi
 | [shared/chat-presentation.ts](../shared/chat-presentation.ts) | 按 item/channel 合并增量、完成文本和思考 |
 | [shared/config-fields.ts](../shared/config-fields.ts) | 引导配置投影与草稿合并 |
 | [server/app.ts](../server/app.ts) | 鉴权、路由、网关和 Socket 生命周期 |
-| [server/codex.ts](../server/codex.ts) | 自有 Codex ID、stdio、历史、批准和事件 |
+| [server/codex.ts](../server/codex.ts) | 自有 Codex ID、stdio、历史、批准和事件；`skills/list` 与发送时的 skill 输入 |
+| [server/claude-commands.ts](../server/claude-commands.ts) / [shared/commands.ts](../shared/commands.ts) | 向 Claude Code 读取斜杠命令清单；命令与 Skill 的归类、搜索和分组（Claude 与 Codex 共用） |
+| [server/disks.ts](../server/disks.ts) / [shared/disks.ts](../shared/disks.ts) | 按分区采集磁盘容量；占用百分比、紧张级别和最紧张分区的判定 |
 | [server/modules.ts](../server/modules.ts) / [files.ts](../server/files.ts) | 模块绑定、实际路径边界和文件操作 |
 | [server/jobs.ts](../server/jobs.ts) | 单 worker 队列、持久日志和取消 |
 | [server/usage.ts](../server/usage.ts) / [notifications.ts](../server/notifications.ts) | 用量快照、额度与通用通知元数据 |
@@ -99,6 +101,18 @@ Android 使用用户开启的 specialUse 前台服务，每 15 秒顺序轮询�
 
 通知 Intent 仅含 origin 和不透明事件 ID，匹配已知服务器、恢复登录、认证查询目标后导航；冷启动消费要等活动 React effect 接受，兼容 StrictMode。系统强停和省电限制不绕过。
 
+## 快速命令与 Skills
+
+面板和 `/` `$` 联想用同一份清单，由 `GET /api/conversations/:id/commands` 提供。读取目录始终是服务器按会话查到的项目目录，不接受客户端传入路径；目录不存在时退回工作区根。清单每次实时读取，不扫描文件系统，所以新装的 Skill 无需任何适配。
+
+**Claude Code**：用 `upstream` 里与 CloudCLI 相同的 Agent SDK（`claude-agent-sdk`）和 PATH 上同一个 `claude` 可执行文件，以 `settingSources: user/project/local` 启动进程并调用 `supportedCommands()` 后立即关闭。只请求清单，不发送消息，不调用模型，不消耗额度，约 0.6–0.8 秒。返回包含用户与项目 Skills、自定义命令、各插件的命令与 Skills（名称带 `插件名:` 前缀，部分带别名）和随 Claude Code 附带的 Skills；描述里的 `(user)` `(project)` `(插件名)` 来源标记由 `classifyCommands` 去掉并转成 `source`。`ClaudeCommands` 只用 3 秒缓存合并并发请求，同名请求共用一次读取；偶发失败沿用上次结果。SDK 缺失或读取失败返回 502，界面退回到只列自定义命令文件。
+
+**Codex**：`CodexBridge.skills(cwd)` 通过常驻的 App Server 调用 `skills/list`（列表展示时 `forceReload`，新装的立刻可见），已停用的不列；`user` / `repo` / 插件 / `system` 分别对应我的、项目、插件、附带。Codex 的 Skill 用 `$名称` 触发，条目带 `trigger: "$"`；`/compact` 仍走原生压缩。发送时服务器识别正文里的 `$名称`，在 `turn/start` 的 input 里补一个 `{type:"skill", name, path}`：已用真实 Codex 对照确认，文字里的 `$名称` 本身就会让 Codex 注入 SKILL.md，加上结构化项也只注入一次，并能在同名 Skill 之间指明具体路径；读不到列表时只发文字。`~/.codex/prompts` 里的自定义 prompt 由 Codex 终端界面展开，App Server 没有对应接口，Relquay 只把它们作为条目列出。
+
+## 服务器监测
+
+`/api/status` 返回主机名、架构、运行时间、内存、CPU 负载（1 分钟负载 ÷ 核数）和磁盘。磁盘由 `diskVolumes` 对工作区（`STUDIO_BASE`）、服务器用户主目录和状态目录（`STUDIO_STATE`，附件、任务日志、Codex 会话记录）各取一次 `statfs`，按设备号合并同一分区，容量为 0 的虚拟文件系统和读不到的目录略过；状态目录与前两者同分区时不追加标签。`disks` 每项含 `label`、`total`、`used`（已占用的块）和 `free`（非特权用户可用，不含 root 预留）；原 `diskFree` / `diskTotal`（工作区所在盘）保留给旧版客户端，客户端在缺少 `disks` 时据此还原成一块。百分比与紧张级别由 `shared/disks.ts` 在客户端计算：已用 ÷（已用 + 可用）向上取整，与 `df` 一致；剩余 <10% 或 <5 GB 为紧张，<5% 或 <1 GB 为危急。当前只做界面提示，不进入通知收件箱：新增通知类型会改变通知 schema，旧版 App 解析未知类型会失败，需随新 APK 一起发布。
+
 ## 原生配置与扩展
 
 配置和扩展按 provider 串行写入。固定用户配置文件、revision hash、no-store、512KB 上限、常规文件和最终符号链接检查、原子 mode600 替换；冲突返回 409。源码草稿不持久存储，保存不自动重启代理。
@@ -115,7 +129,7 @@ Skills 仅管理独立用户目录，限制名称/描述、256KB 文稿、20MB/2
 
 | 接口 | 用途 |
 | --- | --- |
-| `/api/login`、`/api/logout`、`/api/me`、`/api/status`、`/api/health` | 登录与状态 |
+| `/api/login`、`/api/logout`、`/api/me`、`/api/status`、`/api/health` | 登录与状态；`status` 含内存、CPU 与按分区的磁盘 `disks`（另保留 `diskFree` / `diskTotal`） |
 | `/api/conversations`、`/:id` | POST 新建，GET 查询，PUT 重命名，DELETE 删除 |
 | `/api/cloud/*` | 允许列表中的上游项目/代理/Git/命令接口，非任意管理代理 |
 | `/api/file-modules`、`/api/roots`、`/api/directories` | 模块与目录 |
@@ -126,6 +140,7 @@ Skills 仅管理独立用户目录，限制名称/描述、256KB 文稿、20MB/2
 | `/api/usage/accounts`、`/api/usage/sessions`、`/api/usage/sessions/:id` | 账号和会话用量；列表 provider/search/offset/limit，limit 1–100、offset 0–10000、search ≤200 字 |
 | `/api/notifications`、`/:id`、`/:id/read`、`/read-all` | 提醒与读取状态 |
 | `/api/conversations/:id/queue`、`/:item`、`/resume` | 排队消息查询、添加、取消、继续 |
+| `/api/conversations/:id/commands` | 当前会话可用的命令与 Skills（Claude：向 Claude Code 实时读取；Codex：`skills/list`），no-store；读取失败 502 |
 | `/api/socket-ticket`、`/ws/chat`、`/ws/terminal`、`/ws/events` | 短票据及实时连接；`events` 推送 `changed` 提示（jobs、notifications、running、sessions），客户端只重新读取变化的部分，连接时轮询降为 60 秒 |
 | `/api/filebrowser-link`、`/preview/:capability/*` | 高级文件配对与受限预览 |
 

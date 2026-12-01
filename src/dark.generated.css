@@ -132,6 +132,10 @@ html[data-theme=dark] .doc-meta pre{background:#191b16}
 html[data-theme=dark] .permission-button.acceptEdits{color:#c4a982;background:#211c14}
 html[data-theme=dark] .permission-button.bypassPermissions{color:#b78d80;background:#201712}
 html[data-theme=dark] .permission-choices button.bypassPermissions strong{color:#b78d80}
+html[data-theme=dark] .disk-meter small.critical{color:#c3877b}
+html[data-theme=dark] .settings-meters .disk-meter progress.critical{color:#c3877b}
+html[data-theme=dark] .disk-warning{border:1px solid #4a3a28;background:#211a11;color:#ceb597}
+html[data-theme=dark] .disk-warning.critical{border-color:#47322a;background:#201712;color:#b78d80}
 html[data-theme=dark] .quota-card,html[data-theme=dark] .session-token-card{background:#1a170b}
 html[data-theme=dark] .quota-symbol{background:#201915}
 html[data-theme=dark] .quota-symbol.codex{background:#16191b;color:#bcc7d2}

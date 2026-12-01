@@ -23,7 +23,7 @@ export function latestClaudeIds(ids: string[]): Resolved {
   for (const [family, [major, minor]] of Object.entries(best)) out[family] = { name: `${family[0].toUpperCase()}${family.slice(1)} ${major}.${minor}`, id: `claude-${family}-${major}-${minor}` };
   return out;
 }
-function locate(command: string) {
+export function locate(command: string) {
   if (command.includes('/')) return command;
   for (const directory of (process.env.PATH ?? '').split(path.delimiter)) { const file = path.join(directory, command); if (fs.existsSync(file)) return file; }
 }

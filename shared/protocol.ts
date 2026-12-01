@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DiskVolume } from './disks.ts';
 
 export const roots = ['project', 'inputs', 'outputs', 'logs'] as const;
 export type RootId = string;
@@ -87,6 +88,7 @@ export type Job = {
 };
 export type ServerStatus = {
   hostname: string; architecture: string; uptime: number; cpu: number; memoryUsed: number; memoryTotal: number;
-  diskFree: number; diskTotal: number; cloudcli: boolean; projectPath: string;
+  // diskFree / diskTotal 是工作区所在磁盘，保留给旧版客户端；disks 按分区列出（旧版服务器没有这个字段）。
+  diskFree: number; diskTotal: number; disks?: DiskVolume[]; cloudcli: boolean; projectPath: string;
   providers: { id: Provider; installed: boolean; authorized: boolean }[];
 };

@@ -34,6 +34,13 @@ try {
   await shot('android-workspace');
   for (const group of await page.locator('.provider-card-group').all()) assert.ok(await group.evaluate(node => { const box = node.getBoundingClientRect(), button = node.querySelector('.provider-settings').getBoundingClientRect(); return Math.abs((box.top + box.bottom) / 2 - (button.top + button.bottom) / 2) < 1; }), 'Agent settings must be vertically centered');
   await page.getByRole('button', { name: '工作台设置', exact: true }).last().click();
+  // 硬盘空间与内存、CPU 并列监测：每个分区一条占用条，手机宽度下不横向溢出。
+  const diskMeter = page.locator('.settings-meters .disk-meter').first();
+  await diskMeter.waitFor();
+  assert.match(await diskMeter.textContent(), /磁盘 · .*\d+%/);
+  assert.equal(await diskMeter.locator('progress').getAttribute('max'), '100');
+  assert.equal(await page.locator('.sheet').evaluate(node => node.scrollWidth <= node.clientWidth), true, 'disk meters fit the sheet');
+  await shot('settings-disk-meter');
   await page.getByRole('button', { name: '额度与 Token', exact: true }).click();
   const usage = page.getByRole('dialog', { name: '额度与 Token' });
   await usage.getByText('76%', { exact: true }).waitFor();
@@ -270,6 +277,32 @@ try {
   await page.getByRole('button', { name: '高', exact: true }).click();
   await shot('chat-model-effort');
   await page.getByRole('button', { name: '完成设置' }).click();
+  // 快速命令：Claude Code 实时报告的 Skill 按来源分组，搜索后点一下填入输入框，而不是让人记语法。
+  const composerBox = page.getByLabel('给 AI 的消息');
+  await composerBox.fill('');
+  await page.getByRole('button', { name: '快速命令', exact: true }).click();
+  const quickSheet = page.getByRole('dialog', { name: '快速命令' });
+  await quickSheet.getByRole('region', { name: '常用命令' }).waitFor();
+  await quickSheet.getByRole('region', { name: '我的 Skills 与命令' }).getByRole('button', { name: /grill-me/ }).waitFor();
+  await quickSheet.getByRole('region', { name: '我的 Skills 与命令' }).getByText('项目', { exact: true }).waitFor();
+  await quickSheet.getByRole('region', { name: '插件 · demo' }).getByText('/demo:ars-full', { exact: true }).waitFor();
+  assert.equal(await quickSheet.locator('.command-group').first().getAttribute('aria-label'), '我的 Skills 与命令', 'skills come before built-in commands');
+  await shot('chat-quick-commands');
+  await quickSheet.getByRole('group', { name: '按来源筛选' }).getByRole('button', { name: '常用', exact: true }).click();
+  assert.equal(await quickSheet.locator('.command-group').count(), 1);
+  await quickSheet.getByRole('region', { name: '常用命令' }).getByRole('button', { name: /compact/ }).waitFor();
+  await quickSheet.getByRole('group', { name: '按来源筛选' }).getByRole('button', { name: '全部', exact: true }).click();
+  await quickSheet.getByLabel('搜索命令').fill('ars-f');
+  assert.equal(await quickSheet.locator('.command-group').count(), 1, 'search keeps only matching groups');
+  await quickSheet.getByRole('button', { name: /ars-full/ }).click();
+  await quickSheet.waitFor({ state: 'detached' });
+  assert.equal(await composerBox.inputValue(), '/demo:ars-full ');
+  assert.equal(await composerBox.evaluate(node => document.activeElement === node), true, 'the composer is focused so arguments can be typed');
+  await composerBox.fill('/gr');
+  await page.getByRole('listbox', { name: '命令' }).getByRole('option', { name: /grill-me/ }).click();
+  assert.equal(await composerBox.inputValue(), '/grill-me ');
+  await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA');
+  await composerBox.fill('');
   await page.locator('input[type=file]').setInputFiles([{ name: '手机资料.md', mimeType: 'text/markdown', buffer: Buffer.from('# 手机附件\n请核对资料。') }, { name: '手机补充.txt', mimeType: 'text/plain', buffer: Buffer.from('补充文件') }]);
   await page.getByRole('button', { name: '移除附件 手机补充.txt' }).waitFor();
   await page.getByRole('button', { name: '移除附件 手机补充.txt' }).click();
