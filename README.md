@@ -78,7 +78,7 @@ https://github.com/user-attachments/assets/f049a6e0-826f-4ae6-9f05-81e6abdf6efc
 
 项目与 GitHub 仓库均已更名为 **Relquay · 云渡**。已有实例升级时保留原数据目录与服务名；本地仓库可运行 `git remote set-url origin https://github.com/leechyi325/Relquay.git` 更新远程地址。
 
-当前源码版本 **0.4.12**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
+当前源码版本 **0.4.13**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
 
 ### 第一步：准备环境
 
@@ -106,7 +106,7 @@ npm run build
 
 1. 浏览器打开你的 HTTPS 工作台，或在 Android App 中添加该服务器地址。
 2. 使用初始化时保存的工作台账号登录。
-3. 选择代理，新建会话，选择目录与项目名称；新项目勾选“在所选位置新建同名项目文件夹”。
+3. 首页选择代理新建会话，点目录行选择位置；新项目在“更多”里勾选“在所选目录下新建项目文件夹”。
 4. 发送任务，在需要时审阅批准或回答问题；通过文件和预览查看结果。
 
 只想先体验界面，可按安装指南使用 SSH 隧道在电脑浏览器访问回环服务；Android 的系统通知、输入法和后台行为需在 App 中体验。
@@ -149,14 +149,14 @@ npm run build
 npm run server:package
 ```
 
-生成 `artifacts/relquay-server-0.4.12.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
+生成 `artifacts/relquay-server-0.4.13.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
 
 收到包与校验文件后，在两者所在目录执行：
 
 ```bash
-sha256sum -c relquay-server-0.4.12.tar.gz.sha256
+sha256sum -c relquay-server-0.4.13.tar.gz.sha256
 mkdir -p "$HOME/relquay/app"
-tar -xzf relquay-server-0.4.12.tar.gz --strip-components=1 -C "$HOME/relquay/app"
+tar -xzf relquay-server-0.4.13.tar.gz --strip-components=1 -C "$HOME/relquay/app"
 cd "$HOME/relquay/app"
 npm ci --include=dev
 npm ci --prefix upstream
@@ -223,7 +223,7 @@ curl -f http://127.0.0.1:3080/api/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/api/files
 ```
 
-应分别得到健康 JSON（0.4.12）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
+应分别得到健康 JSON（0.4.13）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
 
 #### 5. 配置 HTTPS 与后台常驻
 
@@ -326,10 +326,17 @@ docs/      安装、使用、配置和维护说明（media/ 为首页演示成�
 ## 更新记录
 
 <details>
-<summary>展开版本历史（当前 0.4.12）</summary>
+<summary>展开版本历史（当前 0.4.13）</summary>
 
 
-按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.12。
+按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.13。
+
+### 0.4.13 · 2026-12-04
+
+- 界面整理：删去各页面板里的说明段落；首页由标题卡、“选择 AI 助手”和“最近会话”组成（磁盘紧张等异常才出现提示），首页与登录页保留标语。首页原插图换成“云渡”水纹装饰：手机与服务器隔水相望，有任务运行时小点沿航线往返，登录时也会动；系统开启减少动态效果时静止。对话页两条标题栏合为一条，上下文与 Token 两个入口合并为一个百分比圆环。
+- 少做选择：新建会话默认沿用上次目录，其余选项收进“更多”；项目旁的「+」选完代理直接建好；模型与思考程度点选即生效；定时刷新、单价等设置在开启或点到时才展开。
+- 统一版式：16px 页边、图标按视觉边缘对齐、嵌套元素同心圆角，列表与分段控件全局一致；代理设置移入「设置」。
+- Android versionCode 20，与 0.4.12 同一签名配置；界面打包在 APK 内，需安装新版 APK。服务器接口无变化，0.4.12 服务器即可使用。
 
 ### 0.4.12 · 2026-12-04
 

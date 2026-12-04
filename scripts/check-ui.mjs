@@ -24,15 +24,27 @@ try {
   page.on('request', request => { if (/\/api\/usage\/sessions(?:\?|$)/.test(request.url())) usageRequests.push(request.url()); });
   page.on('websocket', ws => { if (ws.url().includes('/ws/chat')) { const item = { closed: false }; chatSockets.push(item); ws.on('close', () => item.closed = true); ws.on('framesent', frame => { try { frames.push(JSON.parse(String(frame.payload))); } catch {} }); } });
   await page.goto(base);
-  await page.getByRole('heading', { name: /工作不必等/ }).waitFor();
+  await page.getByRole('form', { name: '登录' }).waitFor();
   const shot = async name => { await page.screenshot({ path: `artifacts/${name}.png`, fullPage: true, animations: 'disabled' }); screenshots.push(name); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: horizontal overflow`); };
   await shot('android-login');
   await page.getByLabel('密码', { exact: true }).fill('fixture-password');
   await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.getByRole('heading', { name: '工作，随时接续。' }).waitFor();
+  await page.getByRole('heading', { name: '最近会话' }).waitFor();
   await page.waitForTimeout(1200);
   await shot('android-workspace');
-  for (const group of await page.locator('.provider-card-group').all()) assert.ok(await group.evaluate(node => { const box = node.getBoundingClientRect(), button = node.querySelector('.provider-settings').getBoundingClientRect(); return Math.abs((box.top + box.bottom) / 2 - (button.top + button.bottom) / 2) < 1; }), 'Agent settings must be vertically centered');
+  assert.ok(parseFloat(await page.locator('.bottom-nav button').first().evaluate(node => getComputedStyle(node).fontSize)) <= 12, 'tab labels stay small');
+  const tiles = await page.locator('.start-tile').evaluateAll(nodes => nodes.map(node => ({ height: node.getBoundingClientRect().height, clipped: node.querySelector('strong').scrollWidth > node.querySelector('strong').clientWidth })));
+  assert.ok(tiles.length === 2 && tiles[0].height === tiles[1].height && tiles.every(tile => !tile.clipped), 'both agent tiles are the same size with full names');
+  // 在项目旁点加号：目录和项目名由位置决定，选完代理就直接进入对话。
+  await page.getByRole('button', { name: '在 统计示例项目 中新建会话', exact: true }).click();
+  const created = page.waitForResponse(response => response.url().endsWith('/api/conversations') && response.request().method() === 'POST');
+  await page.getByRole('dialog', { name: '在「统计示例项目」中新建' }).getByRole('button', { name: 'Claude Code', exact: true }).click();
+  const response = await created, body = response.request().postDataJSON();
+  assert.equal(response.status(), 201);
+  assert.deepEqual([body.provider, body.projectName, body.cwd, body.createDirectory], ['claude', '统计示例项目', { root: 'project', path: '' }, false]);
+  await page.locator('.chat-welcome').waitFor();
+  await page.getByRole('button', { name: '返回工作台' }).click();
+  await page.getByRole('heading', { name: '最近会话' }).waitFor();
   await page.getByRole('button', { name: '工作台设置', exact: true }).last().click();
   // 硬盘空间与内存、CPU 并列监测：每个分区一条占用条，手机宽度下不横向溢出。
   const diskMeter = page.locator('.settings-meters .disk-meter').first();
@@ -59,11 +71,10 @@ try {
   await usage.getByRole('region', { name: '所选会话统计' }).getByText('8,500', { exact: true }).waitFor();
   await shot('token-session-claude-context');
   await usage.getByLabel('搜索会话统计').fill('无匹配会话');
-  await usage.getByText('没有符合条件的会话。首轮报告用量后会保留统计。', { exact: true }).waitFor();
+  await usage.getByText('没有符合条件的会话', { exact: true }).waitFor();
   await shot('token-session-empty-search');
   assert.equal(await usage.getByText('暂不可用', { exact: true }).count(), 1);
-  await usage.locator('.usage-timezone').waitFor();
-  assert.match(await usage.locator('.usage-timezone').innerText(), /设备时区/);
+  assert.match(await usage.locator('.reset-times').first().innerText(), /GMT/, 'reset time carries the device time zone');
   await shot('android-account-usage');
   // 用量与金额：合计、分项、趋势图，填单价后给出金额。
   await usage.getByRole('tab', { name: '用量与金额', exact: true }).click();
@@ -79,8 +90,9 @@ try {
   await stats.locator('.stats-hero b').filter({ hasText: /^\$\d/ }).waitFor();
   assert.equal(await usage.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'statistics fit the sheet');
   await shot('usage-token-prices');
-  await usage.getByRole('tab', { name: '额度与会话', exact: true }).click();
+  await usage.getByRole('tab', { name: '额度', exact: true }).click();
   await usage.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('button', { name: '工作台设置', exact: true }).first().click();
   await page.getByRole('button', { name: 'Codex 设置', exact: true }).click();
   await page.getByLabel('默认模型 ID', { exact: true }).fill('fixture-only');
   await page.getByRole('button', { name: '自定义 API', exact: true }).click();
@@ -95,8 +107,9 @@ try {
   await shot('agent-config-codex');
   await page.getByRole('button', { name: '保存配置', exact: true }).click();
   await page.getByRole('button', { name: '保存配置', exact: true }).waitFor();
-  await page.waitForFunction(() => document.querySelector('.config-path span')?.textContent === '服务器文件');
+  await page.waitForFunction(() => document.querySelector('.config-path') && !document.querySelector('.config-path span'));
   await page.getByRole('dialog', { name: 'Codex 设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('button', { name: '工作台设置', exact: true }).first().click();
   await page.getByRole('button', { name: 'Claude Code 设置', exact: true }).click();
   await page.getByRole('button', { name: '自定义 API', exact: true }).click();
   await page.getByLabel('API 服务地址').fill('https://api.example.com');
@@ -108,7 +121,7 @@ try {
   await page.getByLabel('代理配置内容', { exact: true }).fill('{"permissions": {}}');
   await shot('agent-config-claude');
   await page.getByRole('button', { name: '保存配置', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('.config-path span')?.textContent === '服务器文件');
+  await page.waitForFunction(() => document.querySelector('.config-path') && !document.querySelector('.config-path span'));
   const manager = page.getByRole('dialog', { name: 'Claude Code 设置', exact: true });
   await manager.getByRole('button', { name: 'Skills', exact: true }).click();
   await manager.getByRole('button', { name: '添加扩展', exact: true }).click();
@@ -141,7 +154,7 @@ try {
   await manager.getByRole('button', { name: '卸载插件 mobile-tool@fixture', exact: true }).click();
   await shot('agent-plugin-uninstall');
   await manager.getByRole('button', { name: '确认移除', exact: true }).click();
-  await manager.getByText('这里还没有用户级扩展。').waitFor();
+  await manager.getByText('还没有扩展').waitFor();
   await page.getByRole('dialog', { name: 'Claude Code 设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
 
   await page.getByRole('button', { name: '打开提醒中心', exact: true }).click();
@@ -172,7 +185,7 @@ try {
   await page.getByRole('button', { name: '保存修改' }).isDisabled();
   await page.getByRole('button', { name: '关闭预览' }).click();
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '任务', exact: true }).click();
-  await page.getByRole('heading', { name: '验证后台任务' }).waitFor();
+  await page.locator('.job-card', { hasText: '验证后台任务' }).waitFor();
   await shot('android-jobs');
   await page.getByRole('button', { name: /验证后台任务/ }).click();
   await page.getByRole('button', { name: '编辑任务', exact: true }).click();
@@ -184,14 +197,14 @@ try {
   await page.getByRole('button', { name: '删除任务', exact: true }).click();
   await shot('job-delete-confirmation');
   await page.getByRole('button', { name: '确认删除', exact: true }).click();
-  await page.getByRole('heading', { name: '已修改的后台任务', exact: true }).waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.locator('.job-card', { hasText: '已修改的后台任务' }).waitFor({ state: 'detached' });
+  await page.locator('.page-title').getByRole('button', { name: '新建任务' }).click();
   await page.getByLabel('任务名称').fill('手机提交的任务');
   await page.getByLabel('执行命令').fill('echo mobile-job-complete');
   await page.getByRole('button', { name: '加入队列' }).click();
-  await page.getByRole('heading', { name: '手机提交的任务' }).waitFor();
+  await page.locator('.job-card', { hasText: '手机提交的任务' }).waitFor();
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '终端', exact: true }).click();
-  await page.getByRole('heading', { name: '随手掌控。' }).waitFor();
+  await page.locator('.terminal-card').waitFor();
   await page.waitForFunction(() => Number(document.querySelector('.terminal-screen')?.dataset.cols) > 0);
   const terminalFits = async () => {
     const result = await page.evaluate(() => { const screen = document.querySelector('.xterm-screen').getBoundingClientRect(), box = document.querySelector('.terminal-scroll').getBoundingClientRect(); return { right: screen.right, visibleRight: box.right, overflow: document.documentElement.scrollWidth - innerWidth }; });
@@ -263,20 +276,23 @@ try {
   await page.getByRole('button', { name: '退出终端全屏', exact: true }).click();
   await page.setViewportSize({ width: 393, height: 852 });
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '工作台', exact: true }).click();
-  await page.getByRole('button', { name: '开始新会话' }).click();
+  // 新建会话默认值直接可用；改名、建子目录收在“更多”里。
+  await page.getByRole('button', { name: '新建 Claude Code 会话', exact: true }).click();
+  await page.getByRole('button', { name: '更多', exact: true }).click();
   await page.getByLabel('项目名称', { exact: true }).fill('手机项目');
-  await page.getByLabel('会话名称（可选）').fill('功能实现');
+  await page.getByLabel('会话名称', { exact: true }).fill('功能实现');
   await page.getByRole('button', { name: '选择项目目录' }).click();
   const picker = page.getByRole('dialog', { name: '选择服务器目录' });
   await picker.getByRole('button', { name: '示例工程', exact: true }).click();
   await picker.getByRole('button', { name: '使用此目录' }).click();
-  await page.getByRole('checkbox', { name: '在所选位置新建同名项目文件夹' }).check();
+  await page.getByRole('checkbox', { name: '在所选目录下新建项目文件夹' }).check();
   await shot('new-session-location');
   await page.getByRole('button', { name: '创建会话' }).click();
-  await page.getByRole('heading', { name: '这次，想完成什么？' }).waitFor();
+  await page.locator('.chat-welcome').waitFor();
   assert.equal(await page.getByRole('navigation', { name: '主导航' }).count(), 0);
-  assert.equal(await page.locator('.composer-wrap .session-token-button').count(), 0);
-  assert.equal(await page.locator('.chat-heading .session-token-button').count(), 1);
+  assert.equal(await page.locator('.chat-heading .context-ring').count(), 1, 'one usage entry in the heading');
+  assert.equal(await page.locator('.top-bar').isVisible(), false, 'the chat has a single heading on phones');
+  assert.ok(await page.locator('.chat-heading').evaluate(node => node.getBoundingClientRect().height <= 60), 'the heading stays on one row');
   await shot('android-chat');
   await page.getByLabel('给 AI 的消息').fill('重命名后保留草稿');
   await page.getByRole('button', { name: '会话信息', exact: true }).click();
@@ -291,7 +307,7 @@ try {
   await page.getByRole('group', { name: '选择模型', exact: true }).getByRole('button', { name: /Claude Test/ }).click();
   await page.getByRole('button', { name: '高', exact: true }).click();
   await shot('chat-model-effort');
-  await page.getByRole('button', { name: '完成设置' }).click();
+  await page.getByRole('dialog', { name: '模型与思考程度' }).getByRole('button', { name: '关闭', exact: true }).click();
   // 快速命令：Claude Code 实时报告的 Skill 按来源分组，搜索后点一下填入输入框，而不是让人记语法。
   const composerBox = page.getByLabel('给 AI 的消息');
   await composerBox.fill('');
@@ -348,10 +364,15 @@ try {
   await page.getByLabel('给 AI 的消息').fill('UI_MARKDOWN');
   await page.getByRole('button', { name: '发送消息', exact: true }).click();
   await page.locator('.chat-scroll h1').filter({ hasText: '修复报告' }).waitFor();
+  await page.locator('.chat-scroll input[type=checkbox]:checked').waitFor({ state: 'attached' });
   assert.equal(await page.locator('.chat-scroll table tbody tr').count(), 1);
   assert.equal(await page.locator('.chat-scroll input[type=checkbox]:checked').count(), 1);
   assert.equal(await page.locator('.chat-scroll a[href^="javascript:"]').count(), 0);
-  const thought = page.locator('.thinking-event'); assert.equal(await thought.count(), 1); assert.equal(await thought.getAttribute('open'), null);
+  // 思考过程默认折叠在答案前面。
+  await page.locator('.process-fold>summary').last().click();
+  const thought = page.locator('.thinking-event'); await thought.waitFor(); assert.equal(await thought.count(), 1); assert.equal(await thought.getAttribute('open'), null);
+  // 通用样式不能盖掉正文排版和旧组件的字号。
+  assert.ok(parseFloat(await page.locator('.chat-scroll .assistant-message .markdown p').filter({ hasText: '重点' }).evaluate(node => getComputedStyle(node).marginBottom)) >= 8, 'paragraphs keep their spacing');
   await shot('chat-markdown-collapsed');
   await thought.locator('summary').click();
   assert.match(await thought.innerText(), /开头完整保留/); assert.match(await thought.innerText(), /思考结尾/);
@@ -377,15 +398,15 @@ try {
   await shot('chat-multi-choice');
   await question.getByRole('button', { name: '提交回答', exact: true }).click();
   await question.waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: '查看本会话 Token 与额度', exact: true }).click();
+  await page.getByRole('button', { name: /^查看上下文/ }).click();
+  const contextSheet = page.getByRole('dialog', { name: '上下文', exact: true });
+  await contextSheet.getByText('代理回复后显示', { exact: true }).waitFor();
+  await contextSheet.getByRole('button', { name: '本会话 Token 与额度' }).click();
   await page.getByRole('dialog', { name: '额度与 Token' }).locator('.session-usage-disclosure>summary').click();
-  await page.getByRole('dialog', { name: '额度与 Token' }).getByText('首轮返回用量后显示；尚未报告的数据不会估算', { exact: true }).waitFor();
+  await page.getByRole('dialog', { name: '额度与 Token' }).getByText('首轮返回用量后显示；尚未报告的数据不会估算', { exact: true }).first().waitFor();
   await shot('chat-token-unavailable');
   await page.getByRole('dialog', { name: '额度与 Token' }).getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: /^查看上下文/ }).click();
-  const contextSheet = page.getByRole('dialog', { name: '上下文占用' });
-  await contextSheet.getByText('还没有可读取的上下文。发送第一条消息、等代理回复后再来看。', { exact: true }).waitFor();
-  await contextSheet.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('button', { name: '返回工作台' }).click();
   await page.getByRole('button', { name: '打开提醒中心', exact: true }).click();
   await page.getByRole('dialog', { name: '提醒中心' }).getByRole('button', { name: '刷新提醒', exact: true }).click();
   await page.getByRole('dialog', { name: '提醒中心' }).getByText('Claude Code 本轮已完成', { exact: true }).first().waitFor();
@@ -393,6 +414,7 @@ try {
   await page.getByRole('dialog', { name: '提醒中心' }).getByRole('button', { name: /Claude Code 本轮已完成/ }).first().click();
   await page.getByRole('heading', { name: '随行对话', exact: true }).waitFor();
   assert.equal(await page.getByRole('navigation', { name: '主导航' }).count(), 0);
+  await page.getByRole('button', { name: '返回工作台' }).click();
   await page.getByRole('button', { name: '打开提醒中心', exact: true }).click();
   await page.getByRole('button', { name: '全部已读', exact: true }).click();
   await page.getByRole('button', { name: '未读 0', exact: true }).waitFor();
@@ -400,10 +422,11 @@ try {
   assert.equal(frames.find(frame => frame.requestId === 'ui-approval').allow, true);
   assert.equal(frames.find(frame => frame.requestId === 'ui-question').updatedInput.answers['希望优先实现哪些入口？'], '文件, 终端');
 
-  await page.getByRole('button', { name: '返回工作台' }).click();
   await page.reload();
+  const phoneProject = page.locator('.project-header', { hasText: '手机项目' });
+  await phoneProject.waitFor();
+  if (await phoneProject.getAttribute('aria-expanded') === 'false') await phoneProject.click();
   await page.getByRole('button', { name: '会话操作 随行对话', exact: true }).waitFor();
-  assert.ok(await page.getByText('Claude Code · 手机项目', { exact: true }).isVisible());
   await page.getByRole('button', { name: '会话操作 随行对话', exact: true }).click();
   await page.getByRole('button', { name: '删除会话', exact: true }).click();
   await shot('delete-session-confirm');
@@ -449,10 +472,10 @@ try {
   await page.getByLabel('服务器地址', { exact: true }).fill('http://127.0.0.1:3091');
   await page.getByRole('button', { name: '保存服务器', exact: true }).click();
   await page.getByRole('button', { name: /第二台工作机 http/ }).click();
-  await page.getByRole('heading', { name: /工作不必等/ }).waitFor();
+  await page.getByRole('form', { name: '登录' }).waitFor();
   await page.getByLabel('密码', { exact: true }).fill('fixture-password');
   await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.getByRole('heading', { name: '工作，随时接续。' }).waitFor();
+  await page.getByRole('heading', { name: '最近会话' }).waitFor();
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '文件', exact: true }).click();
   await page.getByRole('button', { name: /^第二台服务器.txt/ }).waitFor();
   assert.equal(await page.getByRole('button', { name: '交付物', exact: true }).count(), 0);
@@ -461,7 +484,7 @@ try {
   await shot('server-two-files');
   await page.getByRole('button', { name: '切换服务器', exact: true }).click();
   await page.getByRole('button', { name: /127.0.0.1 http:\/\/127.0.0.1:3090/ }).click();
-  await page.getByRole('heading', { name: '工作，随时接续。' }).waitFor();
+  await page.getByRole('heading', { name: '最近会话' }).waitFor();
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '文件', exact: true }).click();
   await page.getByRole('button', { name: '交付物', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: /^第二台服务器.txt/ }).count(), 0);
@@ -470,7 +493,7 @@ try {
   // A delayed login for server one must never overwrite server two's token.
   await page.getByRole('button', { name: '工作台设置', exact: true }).last().click();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
-  await page.getByRole('heading', { name: /工作不必等/ }).waitFor();
+  await page.getByRole('form', { name: '登录' }).waitFor();
   let releaseLogin, reachedLogin;
   const loginGate = new Promise(resolve => releaseLogin = resolve), loginReached = new Promise(resolve => reachedLogin = resolve);
   await page.route(base + '/api/login', async route => { const response = await route.fetch(); reachedLogin(); await loginGate; await route.fulfill({ response }); });
@@ -479,7 +502,7 @@ try {
   await loginReached;
   await page.locator('.login-server-button').click();
   await page.getByRole('button', { name: /第二台工作机 http/ }).click();
-  await page.getByRole('heading', { name: '工作，随时接续。' }).waitFor();
+  await page.getByRole('heading', { name: '最近会话' }).waitFor();
   const tokenTwo = await page.evaluate(() => sessionStorage.getItem('studio.token:http://127.0.0.1:3091'));
   releaseLogin();
   await page.waitForFunction(() => !!sessionStorage.getItem('studio.token:http://127.0.0.1:3090'));
@@ -487,7 +510,7 @@ try {
   await page.unroute(base + '/api/login');
   await page.getByRole('button', { name: '切换服务器', exact: true }).click();
   await page.getByRole('button', { name: /127.0.0.1 http:\/\/127.0.0.1:3090/ }).click();
-  await page.getByRole('heading', { name: '工作，随时接续。' }).waitFor();
+  await page.getByRole('heading', { name: '最近会话' }).waitFor();
   await page.setViewportSize({ width: 1024, height: 768 });
   await shot('tablet-workspace');
   await page.setViewportSize({ width: 360, height: 800 });

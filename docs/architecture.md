@@ -1,6 +1,6 @@
 # 架构与合同
 
-适用版本：**0.4.12**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
+适用版本：**0.4.13**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
 
 ## 范围与数据流
 
@@ -106,6 +106,10 @@ Android 使用用户开启的 specialUse 前台服务，每 15 秒顺序轮询�
 `TokenLedger`（`server/token-ledger.ts`）从 `~/.claude/projects/**/*.jsonl`（含 `subagents/`）和 `~/.codex/sessions`、`archived_sessions` 提取逐次调用（遵循 `CLAUDE_CONFIG_DIR` / `CODEX_HOME`）。Claude 按 `message.id` 取最后一行，跳过 `<synthetic>`，缓存写入按 5 分钟 / 1 小时分开；Codex 用 `token_usage_record` 的 `response_id` 去重，旧格式用 `token_count` 累计值增量还原，输入中的缓存部分单独拆出。只重读 mtime 或大小变化的文件；结果追加到状态目录的 `token-ledger.jsonl`（只有时间、模型和数字，600 权限），文件戳在 `token-ledger-files.json`。网关启动时和之后每小时收账一次，删除会话前也收一次，因此代理清理旧记录后历史仍在。汇总与计价在 `shared/token-stats.ts`：按客户端传入的时区分日，单价存 `token-prices.json`，缺价的 Token 单独计为 `unpriced`。
 
 上下文：`GET /api/conversations/:id/context` 对 Claude 用同一 Agent SDK 以 `resume` + `persistSession:false`、停用钩子启动进程，调用 `getContextUsage({detail:'summary'})` 后关闭；不发消息、不调用模型，已实测不改动会话记录，85MB 的会话约 1 秒。会话记录未变化时复用结果，没有记录文件时返回 `breakdown: null`、不启动进程。Codex 读线程记录里最后一条 `token_count`。`/context/summary` 只返回总量与窗口，供标题栏标签使用。CloudCLI 重启后会把窗口按 160,000 计算，因此 Claude 的窗口大小取自 `getContextUsage`：每个会话最多为此启动一次进程，之后用 CloudCLI 的最新用量配上记住的窗口；「额度与 Token」里的占用百分比在窗口已知时同样替换。App 会话编号与 Claude 记录文件名可能不同，统一经 CloudCLI 数据库的 `jsonl_path` 换算（`claudeTranscript`）。
+
+## 界面样式
+
+`src/index.css` 是唯一入口：元素默认值清零放在最低的 `reset` 层（不分层的元素选择器会盖掉整个旧样式层，正文间距和按钮字号会跟着丢失）；旧样式（含生成的深色覆盖）整体放进 `@layer legacy`，`ui.css` 与 `stats.css` 不分层，因此总是优先。新样式只用主题变量（深色自动跟随），约定见 `ui.css` 顶部注释：16px 页边、图标按钮 40px 且贴边时外收 10px、嵌套圆角按“外层半径 − 间距”。需要 Chromium 99 以上（`@layer`）。
 
 ## 快速命令与 Skills
 

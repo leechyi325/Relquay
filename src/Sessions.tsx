@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Folder, FolderOpen, LoaderCircle, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Folder, FolderOpen, LoaderCircle, Pencil, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { api, cloud, params, post } from './api';
 import { Sheet } from './Files';
 import { useRootNames } from './file-roots';
+import { lastStart, rememberStart } from './last-start';
 import type { Conversation, ConversationCreate, FileEntry, FileLocation, Provider } from '../shared/protocol';
 
 export function NewSession({ provider, setProvider, initialCwd, created, close }: { provider: Provider; setProvider: (value: Provider) => void; initialCwd: FileLocation; created: (value: Conversation) => void; close: () => void }) {
   const rootNames = useRootNames();
-  const [cwd, setCwd] = useState<FileLocation>(rootNames[initialCwd.root] ? initialCwd : { root: Object.keys(rootNames)[0] ?? 'project', path: '' }), [name, setName] = useState('默认项目'), [title, setTitle] = useState(''), [createDirectory, setCreateDirectory] = useState(false), [picker, setPicker] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [cwd, setCwd] = useState<FileLocation>(() => { const value = lastStart().cwd ?? initialCwd; return rootNames[value.root] ? value : { root: Object.keys(rootNames)[0] ?? 'project', path: '' }; });
+  const [name, setName] = useState('默认项目'), [title, setTitle] = useState(''), [createDirectory, setCreateDirectory] = useState(false), [picker, setPicker] = useState(false), [more, setMore] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [directories, setDirectories] = useState<{ id: string; path: string }[]>([]);
   const [projects, setProjects] = useState<{ fullPath: string; displayName: string }[]>([]), [loaded, setLoaded] = useState(false);
   const editedName = useRef(false);
@@ -15,24 +17,29 @@ export function NewSession({ provider, setProvider, initialCwd, created, close }
   useEffect(() => { let live = true; void Promise.all([api<{ id: string; path: string }[]>('/api/roots'), cloud<{ fullPath: string; displayName: string }[]>('/projects?skipSync=1')]).then(([roots, known]) => { if (live) { setDirectories(roots); setProjects(known); setLoaded(true); } }).catch(e => { if (live) setError(e.message); }); return () => { live = false; }; }, []);
   const base = directories.find(value => value.id === cwd.root)?.path ?? rootNames[cwd.root];
   const directory = [base, cwd.path].filter(Boolean).join('/');
+  const folder = directory?.split('/').filter(Boolean).at(-1) ?? rootNames[cwd.root];
   useEffect(() => { if (!editedName.current && !createDirectory && loaded) setName(projects.find(project => project.fullPath === directory)?.displayName ?? (cwd.path.split('/').filter(Boolean).at(-1) || '默认项目')); }, [directory, loaded, projects, createDirectory]);
   async function submit() {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true); setError('');
     const body: ConversationCreate = { provider, projectName: name, title, cwd, createDirectory };
-    try { created(await post<Conversation>('/api/conversations', body)); }
+    try { const value = await post<Conversation>('/api/conversations', body); if (!createDirectory) rememberStart(provider, cwd); created(value); }
     catch(e) { setError(e instanceof Error ? e.message : String(e)); } finally { submitting.current = false; setBusy(false); }
   }
   return <Sheet title="新建会话" close={busy ? () => {} : close}>
-    <div className="provider-choice">{(['claude', 'codex'] as const).map(id => <button className={provider === id ? 'selected' : ''} disabled={busy} onClick={() => setProvider(id)} key={id}>{id === 'claude' ? 'Claude Code' : 'Codex'}{provider === id && <Check size={17}/>}</button>)}</div>
-    <label className="field">项目名称<input value={name} maxLength={100} disabled={busy} onChange={e => { editedName.current = true; setName(e.target.value); }} placeholder="例如：个人网站"/></label>
-    <div className="session-location"><span>{createDirectory ? '项目文件夹放在' : '项目工作目录'}</span><button className="directory-button" aria-label="选择项目目录" disabled={busy} onClick={() => setPicker(true)}><FolderOpen size={19}/><code>{directory}</code><ChevronRight size={17}/></button></div>
-    <label className="folder-option"><input type="checkbox" checked={createDirectory} disabled={busy} onChange={e => setCreateDirectory(e.target.checked)}/><span>在所选位置新建同名项目文件夹</span></label>
-    {createDirectory ? <p className="inline-note">将创建：<code>{directory}/{name.trim() || '项目名称'}</code></p> : <p className="inline-note">直接使用所选目录，项目名称会保存到该目录对应的项目。</p>}
-    <label className="field">会话名称（可选）<input value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder="例如：实现登录页面"/></label>
+    <div className="segmented" role="group" aria-label="代理">{(['claude', 'codex'] as const).map(id => <button key={id} aria-pressed={provider === id} disabled={busy} onClick={() => setProvider(id)}>{id === 'claude' ? 'Claude Code' : 'Codex'}</button>)}</div>
+    <div className="group">
+      <button className="row directory-button" aria-label="选择项目目录" disabled={busy} onClick={() => setPicker(true)}><FolderOpen size={20}/><span>{createDirectory ? name.trim() || '项目名称' : folder}<small>{createDirectory ? directory + '/' + (name.trim() || '项目名称') : directory}</small></span><ChevronRight size={17}/></button>
+      <button className="row more-options" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={20}/><span>更多</span><ChevronDown size={17}/></button>
+    </div>
+    {more && <div className="more-fields">
+      <label className="field">项目名称<input value={name} maxLength={100} disabled={busy} onChange={e => { editedName.current = true; setName(e.target.value); }}/></label>
+      <label className="field">会话名称<input value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder="可留空"/></label>
+      <label className="check-row"><span>在所选目录下新建项目文件夹</span><input type="checkbox" checked={createDirectory} disabled={busy} onChange={e => setCreateDirectory(e.target.checked)}/></label>
+    </div>}
     {error && <div className="error-banner" role="alert">{error}</div>}
-    <button className="primary full" disabled={busy || !name.trim() || !loaded} onClick={() => void submit()}>{busy ? <LoaderCircle className="spin" size={17}/> : <ArrowRight size={17}/>} {busy ? '正在创建…' : '创建会话'}</button>
+    <button className="primary full" disabled={busy || !name.trim() || !loaded} onClick={() => void submit()}>{busy && <LoaderCircle className="spin" size={17}/>}{busy ? '正在创建…' : '创建会话'}</button>
     {picker && <DirectoryPicker value={cwd} choose={value => { setCwd(value); setPicker(false); }} close={() => setPicker(false)}/>}
   </Sheet>;
 }
@@ -46,11 +53,11 @@ function DirectoryPicker({ value, choose, close }: { value: FileLocation; choose
     return () => { live = false; };
   }, [current.root, current.path]);
   return <Sheet title="选择服务器目录" close={close}>
-    <div className="root-tabs">{Object.entries(rootNames).map(([id, label]) => <button className={id === current.root ? 'active' : ''} key={id} onClick={() => setCurrent({ root: id as FileLocation['root'], path: '' })}>{label}</button>)}</div>
+    <div className="chip-tabs">{Object.entries(rootNames).map(([id, label]) => <button className={id === current.root ? 'active' : ''} key={id} onClick={() => setCurrent({ root: id as FileLocation['root'], path: '' })}>{label}</button>)}</div>
     <p className="directory-current">{rootNames[current.root]} / {current.path || '根目录'}</p>
     {current.path && <button className="parent-folder" onClick={() => setCurrent({ ...current, path: current.path.split('/').slice(0, -1).join('/') })}><ArrowLeft size={16}/>上一级目录</button>}
-    <div className="directory-list">{error ? <div className="error-banner">{error}</div> : loading ? <div className="empty"><LoaderCircle className="spin"/></div> : entries.length ? entries.map(entry => <button key={entry.path} onClick={() => setCurrent({ root: entry.root, path: entry.path })}><Folder size={20}/><span>{entry.name}</span><ChevronRight size={16}/></button>) : <p className="muted">此目录没有子文件夹，可以直接选择。</p>}</div>
-    <button className="primary full" disabled={loading || !!error} onClick={() => choose(current)}><Check size={17}/>使用此目录</button>
+    <div className="group directory-list">{error ? <div className="error-banner">{error}</div> : loading ? <div className="empty"><LoaderCircle className="spin"/></div> : entries.length ? entries.map(entry => <button key={entry.path} onClick={() => setCurrent({ root: entry.root, path: entry.path })}><Folder size={20}/><span>{entry.name}</span><ChevronRight size={16}/></button>) : <p className="empty-line">没有子文件夹</p>}</div>
+    <button className="primary full" disabled={loading || !!error} onClick={() => choose(current)}>使用此目录</button>
   </Sheet>;
 }
 
@@ -68,8 +75,8 @@ export function SessionActions({ conversation, updated, deleted, close }: { conv
     catch(e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   return <Sheet title={editing ? '重命名会话' : confirm ? '确认删除会话' : '会话操作'} close={busy ? () => {} : close}>
-    <h3>{conversation.sessionTitle}</h3><p className="muted">{conversation.projectDisplayName} · {conversation.provider === 'codex' ? 'Codex' : 'Claude Code'}</p>
-    {editing ? <form onSubmit={e => { e.preventDefault(); void rename(); }}><label className="field">会话名称<input aria-label="会话名称" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)}/></label>{error && <div className="error-banner" role="alert">{error}</div>}<div className="interaction-actions"><button type="button" disabled={busy} onClick={() => setEditing(false)}>取消</button><button className="primary" disabled={busy || !title.trim()}>{busy ? '正在保存…' : '保存名称'}</button></div></form> : confirm ? <><p className="delete-explanation">这会删除这段会话及其对话记录。项目目录、代码和素材会保留。运行中的会话需要先停止。</p>{error && <div className="error-banner" role="alert">{error}</div>}<div className="session-confirm-actions"><button disabled={busy} onClick={() => setConfirm(false)}>取消</button><button className="primary danger-action" disabled={busy} onClick={() => void remove()}>{busy ? <LoaderCircle className="spin" size={17}/> : <Trash2 size={17}/>}确认删除</button></div></> : <div className="action-list"><button onClick={() => { setError(''); setEditing(true); }}><Pencil size={18}/>重命名会话</button><button className="danger-text" onClick={() => setConfirm(true)}><Trash2 size={18}/>删除会话</button></div>}
+    <p className="sheet-subject">{conversation.sessionTitle}</p>
+    {editing ? <form onSubmit={e => { e.preventDefault(); void rename(); }}><label className="field">会话名称<input aria-label="会话名称" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)}/></label>{error && <div className="error-banner" role="alert">{error}</div>}<div className="interaction-actions"><button type="button" disabled={busy} onClick={() => setEditing(false)}>取消</button><button className="primary" disabled={busy || !title.trim()}>{busy ? '正在保存…' : '保存名称'}</button></div></form> : confirm ? <><p className="delete-explanation">对话记录会删除，项目文件保留。</p>{error && <div className="error-banner" role="alert">{error}</div>}<div className="session-confirm-actions"><button disabled={busy} onClick={() => setConfirm(false)}>取消</button><button className="primary danger-action" disabled={busy} onClick={() => void remove()}>{busy ? <LoaderCircle className="spin" size={17}/> : <Trash2 size={17}/>}确认删除</button></div></> : <div className="group"><button className="row" onClick={() => { setError(''); setEditing(true); }}><Pencil size={20}/><span>重命名会话</span></button><button className="row danger-text" onClick={() => setConfirm(true)}><Trash2 size={20}/><span>删除会话</span></button></div>}
   </Sheet>;
 }
 

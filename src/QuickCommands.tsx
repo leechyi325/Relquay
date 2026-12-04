@@ -81,12 +81,12 @@ export function QuickCommands({ agent, commands, instant, loading, failed, proce
   return <Sheet title="快速命令" close={close}>
     <div className="command-search"><label><Search size={16}/><input type="search" aria-label="搜索命令" placeholder="搜索命令名称或说明" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label><button className="icon-button" aria-label="重新读取命令列表" title="重新读取（刚安装的 Skill 会出现在这里）" disabled={loading} onClick={() => void reload()}>{loading ? <LoaderCircle size={17} className="spin"/> : <RefreshCw size={17}/>}</button></div>
     {!searching && all.length > 1 && <div className="command-chips" role="group" aria-label="按来源筛选">{all.map(group => <button key={group.id} aria-pressed={chosen === group.id} onClick={() => setOnly(group.id)}>{group.label}</button>)}<button aria-pressed={!chosen} onClick={() => setOnly('')}>全部</button></div>}
-    {failed && <p className="inline-note">暂时读不到完整的 Skill 列表，只显示常用命令和自定义命令。可以点搜索框旁的刷新重试。</p>}
+    {failed && <div className="error-banner" role="alert">Skill 列表读取失败<button onClick={() => void reload()}>重试</button></div>}
+    {processing && <p className="sheet-subject" role="status">AI 工作中，完成后可执行</p>}
     {visible.map(group => <section key={group.id} className="command-group" aria-label={group.title}>
-      <h3>{group.title}<span>{group.items.length}</span></h3>
-      <div className="quick-commands">{group.items.map(item => <CommandRow key={item.name} item={item} direct={triggerOf(item) === '/' && instant.has(item.name)} open={expanded === item.name} toggle={() => setExpanded(expanded === item.name ? '' : item.name)} pick={pick}/>)}</div>
+      {visible.length > 1 && <h3>{group.title}</h3>}
+      <div className="group quick-commands">{group.items.map(item => <CommandRow key={item.name} item={item} direct={triggerOf(item) === '/' && instant.has(item.name)} open={expanded === item.name} toggle={() => setExpanded(expanded === item.name ? '' : item.name)} pick={pick}/>)}</div>
     </section>)}
-    {!visible.length && <div className="empty command-empty"><p>{loading ? '正在读取命令…' : query.trim() ? '没有匹配的命令' : '还没有可用命令'}</p></div>}
-    <p className="inline-note">{processing ? 'AI 正在工作，完成或停止后再执行命令。' : '点一下会把命令填进输入框，补充内容后再发送；' + (commands.some(item => triggerOf(item) === '$') ? 'Skill 用 $名称 调用；' : '') + '带向上箭头的命令点一下直接发送。新装的 Skill 点刷新即可出现。'}</p>
+    {!visible.length && <div className="empty command-empty"><p>{loading ? '正在读取…' : query.trim() ? '没有匹配的命令' : '没有可用命令'}</p></div>}
   </Sheet>;
 }

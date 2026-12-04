@@ -29,14 +29,14 @@ export function AgentDocs({ provider, kind, guard, toast }: { provider: AgentPro
     <label className="field">Markdown 内容<textarea aria-label="内容" className="skill-editor" disabled={busy} rows={16} value={content} onChange={e => setContent(e.target.value)} spellCheck={false}/></label>
     <button className="primary full" disabled={busy || !name.trim() || !content.trim()} onClick={save}>{busy ? <LoaderCircle size={17} className="spin"/> : <Check size={17}/>} 保存</button>
   </>;
-  if (removing) return <div className="extension-confirm"><h3>删除{text.title}</h3><p>确认删除「{removing.name}」？对应的 Markdown 文件会被删除。</p><div className="interaction-actions"><button disabled={busy} onClick={() => setRemoving(undefined)}>保留</button><button className="danger-text" disabled={busy} onClick={() => void run(() => api(`${base}/${encodeURIComponent(removing.name)}`, { method: 'DELETE', body: JSON.stringify({ revision: removing.revision }) }), '已删除')}>删除</button></div></div>;
+  if (removing) return <div className="extension-confirm"><h3>删除{text.title}</h3><p>删除「{removing.name}」？</p><div className="interaction-actions"><button disabled={busy} onClick={() => setRemoving(undefined)}>保留</button><button className="danger-text" disabled={busy} onClick={() => void run(() => api(`${base}/${encodeURIComponent(removing.name)}`, { method: 'DELETE', body: JSON.stringify({ revision: removing.revision }) }), '已删除')}>删除</button></div></div>;
   return <>
     {error && <div className="error-banner" role="alert">{error}</div>}
     <div className="extension-toolbar"><span>{items.length} 个{text.title}</span><div><button className="icon-button" aria-label="刷新" disabled={busy} onClick={() => setReload(value => value + 1)}><RefreshCw size={17} className={busy ? 'spin' : ''}/></button><button className="icon-button" aria-label={'新建' + text.title} disabled={busy} onClick={() => open()}><Plus size={18}/></button></div></div>
     {busy && !items.length ? <div className="empty"><LoaderCircle className="spin"/><p>正在读取…</p></div> : <div className="extension-list">
-      {items.map(item => <div className="extension-row" key={item.name}><button className="extension-main" disabled={!item.editable} onClick={() => open(item)}><Icon size={21}/><span><strong>{kind === 'commands' ? '/' : ''}{item.name}{item.hint ? ' ' + item.hint : ''}</strong><small>{item.description || '无描述'}</small></span><Pencil size={16}/></button><button className="icon-button danger-text" aria-label={'删除 ' + item.name} disabled={!item.editable} onClick={() => setRemoving(item)}><Trash2 size={17}/></button></div>)}
-      {!error && !items.length && !busy && <div className="empty"><Icon size={30}/><p>{text.empty}</p><span>点击上方加号新建。</span></div>}
+      {items.map(item => <div className="extension-row" key={item.name}><button className="extension-main" disabled={!item.editable} onClick={() => open(item)}><Icon size={21}/><span><strong>{kind === 'commands' ? '/' : ''}{item.name}{item.hint ? ' ' + item.hint : ''}</strong>{item.description && <small>{item.description}</small>}</span><Pencil size={16}/></button><button className="icon-button danger-text" aria-label={'删除 ' + item.name} disabled={!item.editable} onClick={() => setRemoving(item)}><Trash2 size={17}/></button></div>)}
+      {!error && !items.length && !busy && <div className="empty"><p>{text.empty}</p></div>}
     </div>}
-    <p className="inline-note">{text.help} 保存在当前服务器的此代理用户目录；新建会话后生效。</p>
+    
   </>;
 }

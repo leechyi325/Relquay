@@ -14,7 +14,7 @@ export function TurnSheet({ messages, hasMore, loading, loadEarlier, jump, close
   const needle = search.trim().toLocaleLowerCase();
   const shown = needle ? turns.filter(turn => (turn.question + ' ' + turn.answer).toLocaleLowerCase().includes(needle)) : turns;
   return <Sheet title="问答目录" close={close}>
-    <label className="turn-search"><Search size={16}/><input type="search" aria-label="搜索问答" placeholder="搜索已加载的问答" value={search} onChange={event => setSearch(event.target.value)}/></label>
+    <label className="turn-search"><Search size={16}/><input type="search" aria-label="搜索问答" placeholder="搜索问答" value={search} onChange={event => setSearch(event.target.value)}/></label>
     <ol className="turn-list">{shown.map(turn => {
       const expanded = open === turn.key;
       return <li key={turn.key} className={expanded ? 'expanded' : ''}>
@@ -27,8 +27,7 @@ export function TurnSheet({ messages, hasMore, loading, loadEarlier, jump, close
         {expanded && <div className="turn-preview"><h4>问</h4><p>{cut(turn.question, 1500)}</p><h4>答</h4><p>{turn.answer ? cut(turn.answer, 2500) : '（暂无回答）'}</p></div>}
       </li>;
     })}</ol>
-    {!shown.length && <p className="inline-note">{needle ? '已加载的问答里没有匹配项。' : '还没有问答。'}</p>}
+    {!shown.length && <p className="empty-line">{needle ? '没有匹配项' : '还没有问答'}</p>}
     {hasMore && <button className="secondary turn-more" disabled={loading} onClick={loadEarlier}>{loading ? '正在读取…' : '加载更早的问答'}</button>}
-    <p className="inline-note">共 {turns.length} 个已加载的问答{hasMore ? '，更早的需要先加载' : ''}。</p>
   </Sheet>;
 }

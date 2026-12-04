@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, LoaderCircle, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react';
 import { api } from './api';
 import { compactTokens, exactTokens, money } from './format';
 import { hitRate, totalTokens, type ModelPrice, type Pricing, type StatsProvider, type StatsRange, type TokenKind, type TokenStats as Stats, type Usage } from '../shared/token-stats';
@@ -52,7 +52,7 @@ function PriceEditor({ models, saved }: { models: Stats['knownModels']; saved: (
     void api<Pricing>('/api/usage/prices').then(data => { if (!live) return; setCurrency(data.currency); setStored(data.models); setDraft(Object.fromEntries(Object.entries(data.models).map(([model, price]) => [model, Object.fromEntries(Object.entries(price).map(([key, value]) => [key, String(value)]))]))); }).catch(e => { if (live) setError(String(e)); });
     return () => { live = false; };
   }, []);
-  if (!draft) return error ? <div className="error-banner" role="alert">{error}</div> : <p className="quota-unavailable">正在读取单价…</p>;
+  if (!draft) return error ? <div className="error-banner" role="alert">{error}</div> : <p className="quota-unavailable">正在读取…</p>;
   async function save() {
     setError(''); setMessage('');
     const priced: Pricing['models'] = { ...stored };
@@ -71,12 +71,11 @@ function PriceEditor({ models, saved }: { models: Stats['knownModels']; saved: (
     finally { setBusy(false); }
   }
   return <div className="price-editor">
-    <label className="price-currency">金额单位<select aria-label="金额单位" value={currency} onChange={e => setCurrency(e.target.value as Pricing['currency'])}><option value="$">美元 $</option><option value="¥">人民币 ¥</option></select></label>
-    <p className="usage-footnote">按每百万 Token 填写，各模型分别设置。留空的项不计入金额，会标为“部分”；1 小时缓存写入留空时按缓存写入价。换金额单位不会换算已填的数字。</p>
-    {models.map(({ provider, model }) => <fieldset key={provider + model}><legend>{model}</legend>{priceFields.filter(([kind]) => provider === 'claude' || kind !== 'cacheWrite1h').map(([kind, label]) => <label key={kind}><span>{label}</span><input aria-label={`${model} ${label}单价`} inputMode="decimal" placeholder="未设" value={draft[model]?.[kind] ?? ''} onChange={e => { const value = e.target.value; setMessage(''); setDraft(current => ({ ...current, [model]: { ...current?.[model], [kind]: value } })); }}/></label>)}</fieldset>)}
-    {!models.length && <p className="quota-unavailable">产生用量后，这里会列出用过的模型。</p>}
-    {error && <div className="error-banner" role="alert">{error}</div>}{message && <p className="usage-footnote" role="status">{message}</p>}
-    <button className="primary" disabled={busy || !models.length} onClick={() => void save()}>{busy ? '正在保存…' : '保存单价'}</button>
+    <label className="price-currency">每百万 Token<select aria-label="金额单位" value={currency} onChange={e => setCurrency(e.target.value as Pricing['currency'])}><option value="$">美元 $</option><option value="¥">人民币 ¥</option></select></label>
+    {models.map(({ provider, model }) => <fieldset key={provider + model} data-model={model}><legend>{model}</legend>{priceFields.filter(([kind]) => provider === 'claude' || kind !== 'cacheWrite1h').map(([kind, label]) => <label key={kind}><span>{label}</span><input aria-label={`${model} ${label}单价`} inputMode="decimal" placeholder={kind === 'cacheWrite1h' ? '同缓存写入' : '未设'} value={draft[model]?.[kind] ?? ''} onChange={e => { const value = e.target.value; setMessage(''); setDraft(current => ({ ...current, [model]: { ...current?.[model], [kind]: value } })); }}/></label>)}</fieldset>)}
+    {!models.length && <p className="quota-unavailable">还没有用量记录</p>}
+    {error && <div className="error-banner" role="alert">{error}</div>}
+    <button className="primary full" disabled={busy || !models.length} onClick={() => void save()}>{busy ? '正在保存…' : '保存单价'}</button>{message && <p className="price-saved" role="status">{message}</p>}
   </div>;
 }
 
@@ -84,7 +83,7 @@ export function TokenStats() {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [range, setRange] = useState<StatsRange>('7d'), [provider, setProvider] = useState<'' | StatsProvider>('');
   const [stats, setStats] = useState<Stats>(), [error, setError] = useState(''), [busy, setBusy] = useState(true), [version, setVersion] = useState(0), [pricing, setPricing] = useState(false);
-  const reload = useCallback(() => setVersion(value => value + 1), []);
+  const reload = useCallback(() => setVersion(value => value + 1), []), panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     let live = true; setBusy(true); setError('');
     const query = new URLSearchParams({ range, timeZone, ...(provider ? { provider } : {}) });
@@ -92,13 +91,16 @@ export function TokenStats() {
     return () => { live = false; };
   }, [range, provider, timeZone, version]);
   const totals = stats?.totals, rate = totals ? hitRate(totals) : undefined;
+  const used = new Set(stats?.knownModels.map(item => item.provider));
+  // 点金额处直接去填价：要做这个选择的人，手指本来就在金额上。
+  const editPrice = (model?: string) => { setPricing(true); requestAnimationFrame(() => requestAnimationFrame(() => { const target = model ? panel.current?.querySelector<HTMLElement>(`fieldset[data-model="${CSS.escape(model)}"]`) : panel.current; target?.scrollIntoView({ block: 'nearest' }); })); };
   return <section className="token-stats" aria-label="Token 用量统计">
-    <div className="stats-head"><Tabs label="统计时间范围" options={ranges} value={range} change={setRange}/><button className="icon-button" aria-label="刷新统计" disabled={busy} onClick={reload}><RefreshCw size={18} className={busy ? 'spin' : ''}/></button></div>
-    <Tabs label="统计代理范围" options={providers} value={provider} change={setProvider}/>
-    {error && <div className="error-banner" role="alert">{error}</div>}
-    {!stats && busy && <div className="empty"><LoaderCircle className="spin"/><p>正在整理会话记录，首次可能要十几秒…</p></div>}
+    <div className="segmented" role="group" aria-label="统计时间范围">{ranges.map(([id, name]) => <button key={id} aria-pressed={id === range} onClick={() => setRange(id)}>{name}</button>)}</div>
+    {used.size > 1 && <Tabs label="统计代理范围" options={providers} value={provider} change={setProvider}/>}
+    {error && <div className="error-banner" role="alert">{error}<button onClick={reload}>重试</button></div>}
+    {!stats && busy && <div className="empty"><LoaderCircle className="spin"/><p>正在整理记录…</p></div>}
     {stats && totals && <>
-      <div className="stats-hero"><strong>{compactTokens(totalTokens(totals))}</strong><span>总 Token · {exactTokens(totals.calls)} 次调用</span><b>{costText(stats.currency, totals)}</b></div>
+      <div className="stats-hero"><strong>{compactTokens(totalTokens(totals))}</strong><span>Token · {exactTokens(totals.calls)} 次调用</span><button className="icon-button" aria-label="刷新统计" disabled={busy} onClick={reload}><RefreshCw size={18} className={busy ? 'spin' : ''}/></button><button className="stats-cost" aria-label={'金额 ' + costText(stats.currency, totals) + '，设置单价'} onClick={() => editPrice()}><b>{costText(stats.currency, totals)}</b><ChevronRight size={16}/></button></div>
       <dl className="stats-tiles">
         <div><dt>输入</dt><dd title={exactTokens(totals.input)}>{compactTokens(totals.input)}</dd></div>
         <div><dt>输出</dt><dd title={exactTokens(totals.output)}>{compactTokens(totals.output)}</dd></div>
@@ -106,12 +108,10 @@ export function TokenStats() {
         <div><dt>缓存写入</dt><dd title={exactTokens(writes(totals))}>{compactTokens(writes(totals))}</dd></div>
         <div><dt>命中率</dt><dd>{rate === undefined ? '—' : (rate * 100).toFixed(1) + '%'}</dd></div>
       </dl>
-      {totals.unpriced > 0 && <p className="usage-footnote">{compactTokens(totals.unpriced)} Token 还没有单价，未计入金额。</p>}
       {stats.periods.length > 1 && <Trend stats={stats}/>}
-      {stats.models.length > 0 && <section className="model-usage" aria-label="按模型统计"><h3>按模型</h3>{stats.models.map(row => <div key={row.provider + row.model}><p><strong>{row.model}</strong><b>{costText(stats.currency, row)}</b></p><span>输入 {compactTokens(row.input)} · 输出 {compactTokens(row.output)} · 缓存命中 {compactTokens(row.cacheRead)} · 缓存写入 {compactTokens(writes(row))}</span></div>)}</section>}
-      {!totals.calls && <p className="quota-unavailable">这段时间没有记录到用量。</p>}
-      <details className="stats-details price-panel" open={pricing} onToggle={e => setPricing(e.currentTarget.open)}><summary>设定单价<ChevronDown size={14}/></summary>{pricing && <PriceEditor models={stats.knownModels} saved={reload}/>}</details>
-      <p className="usage-footnote">统计来自这台服务器上的代理会话记录（含子代理）{stats.since ? `，最早记录 ${stats.since}` : ''}，按此设备时区分日。各项 Token 互不重叠：输入不含缓存部分，思考计入输出。金额是按你填的单价估算，订阅套餐的实际扣费方式不同。其他设备上的用量不在内。</p>
+      {stats.models.length > 0 && <section className="model-usage" aria-label="按模型统计"><h3>按模型</h3><div className="group">{stats.models.map(row => <button className="row" key={row.provider + row.model} onClick={() => editPrice(row.model)}><span><strong>{row.model}</strong><small>入 {compactTokens(row.input)} · 出 {compactTokens(row.output)} · 命中 {compactTokens(row.cacheRead)}</small></span><b>{costText(stats.currency, row)}</b></button>)}</div></section>}
+      {!totals.calls && <p className="quota-unavailable">这段时间没有用量</p>}
+      <details ref={panel} className="stats-details price-panel" open={pricing} onToggle={e => setPricing(e.currentTarget.open)}><summary>设定单价<ChevronDown size={14}/></summary>{pricing && <PriceEditor models={stats.knownModels} saved={reload}/>}</details>
     </>}
   </section>;
 }

@@ -29,12 +29,11 @@ export function BackgroundTasks({ sessions, conversations, refresh, open, close,
     catch(e) { toast(String(e)); } finally { setBusy(''); }
   }
   return <Sheet title="后台任务" close={close}>
-    <p className="inline-note">显示 AI 正在进行的回合，以及回合结束后仍在后台运行的子代理、命令和工作流。</p>
-    {!sessions.length && <div className="empty-state"><strong>没有正在运行的任务</strong><span>AI 空闲时这里是空的。</span></div>}
+    {!sessions.length && <div className="empty"><p>没有正在运行的任务</p></div>}
     {sessions.map(item => { const conversation = titleOf(item.sessionId), tasks = item.tasks ?? []; return <section className="bg-session" key={item.sessionId}>
-      <header><button className="bg-title" onClick={() => { if (conversation) { open(conversation); close(); } }} disabled={!conversation}><strong>{conversation?.sessionTitle ?? '会话 ' + item.sessionId.slice(0, 8)}</strong><small>{item.provider === 'codex' ? 'Codex' : 'Claude Code'} · {item.background ? '回合已结束，后台仍在运行' : '正在处理 · 已运行 ' + elapsed(item.startedAt, now)}</small></button>
+      <header><button className="bg-title" onClick={() => { if (conversation) { open(conversation); close(); } }} disabled={!conversation}><strong>{conversation?.sessionTitle ?? '会话 ' + item.sessionId.slice(0, 8)}</strong><small>{item.provider === 'codex' ? 'Codex' : 'Claude Code'} · {item.background ? '后台运行中' : '已运行 ' + elapsed(item.startedAt, now)}</small></button>
         {!item.background && item.canInterrupt !== false && <button className="bg-stop" disabled={!!busy} onClick={() => void stop(item.sessionId, { type: 'chat.abort', sessionId: item.sessionId }, '当前回合')}>{busy === item.sessionId ? <LoaderCircle size={14} className="spin"/> : <Square size={13} fill="currentColor"/>}停止回合</button>}</header>
-      {tasks.map(task => <div className="bg-task" key={task.taskId}><span><strong>{task.workflowName ?? task.description ?? task.taskId}</strong><small>{taskNames[task.taskType ?? ''] ?? task.taskType ?? '后台任务'}{task.nested ? ' · 由子代理启动' : ''} · 已运行 {elapsed(task.startedAt, now)}</small>{task.workflowName && task.description && <small>{task.description}</small>}</span>
+      {tasks.map(task => <div className="bg-task" key={task.taskId}><span><strong>{task.workflowName ?? task.description ?? task.taskId}</strong><small>{taskNames[task.taskType ?? ''] ?? task.taskType ?? '后台任务'}{task.nested ? ' · 子代理' : ''} · {elapsed(task.startedAt, now)}</small>{task.workflowName && task.description && <small>{task.description}</small>}</span>
         <button className="bg-stop" disabled={!!busy} aria-label={'停止 ' + (task.description ?? task.taskId)} onClick={() => void stop(task.taskId, { type: 'chat.stop-task', sessionId: item.sessionId, taskId: task.taskId }, '该任务')}>{busy === task.taskId ? <LoaderCircle size={14} className="spin"/> : <Square size={13} fill="currentColor"/>}停止</button></div>)}
     </section>; })}
   </Sheet>;

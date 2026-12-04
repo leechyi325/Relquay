@@ -1,0 +1,12 @@
+/* 样式入口。旧样式整体放在 legacy 层，ui.css 与 stats.css 不分层，因此总是覆盖旧规则，不需要比拼选择器权重。 */
+/* reset 排在最低：只覆盖浏览器默认值，旧样式里的段落间距和按钮字号照常生效。 */
+@layer reset, legacy;
+@import './reset.css' layer(reset);
+@import './style.css' layer(legacy);
+@import './usage-notices.css' layer(legacy);
+@import './workspace.css' layer(legacy);
+@import './terminal.css' layer(legacy);
+@import './sessions.css' layer(legacy);
+@import './dark.generated.css' layer(legacy);
+@import './ui.css';
+@import './stats.css';
