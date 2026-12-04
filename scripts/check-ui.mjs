@@ -23,6 +23,9 @@ try {
   const frames = [], chatSockets = [], usageRequests = [];
   page.on('request', request => { if (/\/api\/usage\/sessions(?:\?|$)/.test(request.url())) usageRequests.push(request.url()); });
   page.on('websocket', ws => { if (ws.url().includes('/ws/chat')) { const item = { closed: false }; chatSockets.push(item); ws.on('close', () => item.closed = true); ws.on('framesent', frame => { try { frames.push(JSON.parse(String(frame.payload))); } catch {} }); } });
+  // 安卓 15 起应用画到状态栏下面：模拟 32px 状态栏，内容必须让开。
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 32 } });
   await page.goto(base);
   await page.getByRole('form', { name: '登录' }).waitFor();
   const shot = async name => { await page.screenshot({ path: `artifacts/${name}.png`, fullPage: true, animations: 'disabled' }); screenshots.push(name); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: horizontal overflow`); };
@@ -32,6 +35,7 @@ try {
   await page.getByRole('heading', { name: '最近会话' }).waitFor();
   await page.waitForTimeout(1200);
   await shot('android-workspace');
+  assert.ok(await page.locator('.mobile-brand').evaluate(node => node.getBoundingClientRect().top >= 32), 'the top bar clears the status bar');
   assert.ok(parseFloat(await page.locator('.bottom-nav button').first().evaluate(node => getComputedStyle(node).fontSize)) <= 12, 'tab labels stay small');
   const tiles = await page.locator('.start-tile').evaluateAll(nodes => nodes.map(node => ({ height: node.getBoundingClientRect().height, clipped: node.querySelector('strong').scrollWidth > node.querySelector('strong').clientWidth })));
   assert.ok(tiles.length === 2 && tiles[0].height === tiles[1].height && tiles.every(tile => !tile.clipped), 'both agent tiles are the same size with full names');
@@ -292,7 +296,8 @@ try {
   assert.equal(await page.getByRole('navigation', { name: '主导航' }).count(), 0);
   assert.equal(await page.locator('.chat-heading .context-ring').count(), 1, 'one usage entry in the heading');
   assert.equal(await page.locator('.top-bar').isVisible(), false, 'the chat has a single heading on phones');
-  assert.ok(await page.locator('.chat-heading').evaluate(node => node.getBoundingClientRect().height <= 60), 'the heading stays on one row');
+  assert.ok(await page.locator('.chat-heading').evaluate(node => node.getBoundingClientRect().height <= 60 + 32), 'the heading stays on one row');
+  assert.ok(await page.locator('.chat-heading .icon-button').first().evaluate(node => node.getBoundingClientRect().top >= 32), 'the chat heading clears the status bar');
   await shot('android-chat');
   await page.getByLabel('给 AI 的消息').fill('重命名后保留草稿');
   await page.getByRole('button', { name: '会话信息', exact: true }).click();
@@ -341,7 +346,8 @@ try {
   await pick('ars-full').click();
   await quickSheet.waitFor({ state: 'detached' });
   assert.equal(await composerBox.inputValue(), '/demo:ars-full ');
-  assert.equal(await composerBox.evaluate(node => document.activeElement === node), true, 'the composer is focused so arguments can be typed');
+  // 选中后下一帧才聚焦，等它而不是立刻读。
+  assert.ok(await page.waitForFunction(node => document.activeElement === node, await composerBox.elementHandle(), { timeout: 3000 }).then(() => true, () => false), 'the composer is focused so arguments can be typed');
   await composerBox.fill('/gr');
   await page.getByRole('listbox', { name: '命令' }).getByRole('option', { name: /grill-me/ }).click();
   assert.equal(await composerBox.inputValue(), '/grill-me ');

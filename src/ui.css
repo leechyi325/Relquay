@@ -90,7 +90,8 @@ body{background:var(--bg)}
 
 /* ---------- 顶栏与页面框架 ---------- */
 .main-content{padding:0 var(--gutter) calc(var(--nav-height) + env(safe-area-inset-bottom) + 16px)}
-.top-bar{display:flex;align-items:center;gap:8px;height:56px;margin:0;padding:0;border:0}
+/* 安卓 15 起应用画到状态栏下面，顶部要让出系统给的安全区。 */
+.top-bar{display:flex;align-items:center;gap:8px;height:calc(56px + env(safe-area-inset-top,0px));margin:0;padding:env(safe-area-inset-top,0px) 0 0;border:0}
 .mobile-brand{display:flex;align-items:center;gap:8px;min-height:40px;padding:0;font-size:17px;font-weight:700;color:var(--ink)}
 .mobile-brand img{width:28px;height:28px}
 .top-actions{display:flex;align-items:center;gap:0;margin-left:auto;min-width:0}
@@ -161,6 +162,8 @@ body{background:var(--bg)}
 .chat-main>.top-bar{display:none}
 @media(min-width:900px){.chat-main>.top-bar{display:flex}.chat-attention{display:none!important}}
 .has-chat .chat-heading,.chat-heading{display:flex;align-items:center;gap:0;min-height:56px;margin:0 calc(-1 * var(--gutter));padding:6px calc(var(--gutter) - var(--inset));border-bottom:1px solid var(--line)}
+/* 手机上聊天页没有顶栏，标题栏自己让出状态栏。 */
+@media(max-width:899px){.has-chat .chat-heading,.chat-heading{min-height:calc(56px + env(safe-area-inset-top,0px));padding-top:calc(6px + env(safe-area-inset-top,0px))}}
 .chat-heading .chat-title{flex:1;min-width:0;padding:0 6px}
 .chat-title h2{margin:0;max-width:none;font-size:15px;font-weight:650;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-heading .chat-title p{display:flex;gap:6px;margin:1px 0 0;font-size:12px;line-height:1.35;color:var(--muted);white-space:nowrap;overflow:hidden}
