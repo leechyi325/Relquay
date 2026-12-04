@@ -6,6 +6,7 @@ import './usage-notices.css';
 import './workspace.css';
 import './terminal.css';
 import './sessions.css';
+import './stats.css';
 import './dark.generated.css';
 import { applyTheme, storedTheme } from './theme';
 applyTheme(storedTheme());

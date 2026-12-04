@@ -58,7 +58,7 @@ https://github.com/user-attachments/assets/f049a6e0-826f-4ae6-9f05-81e6abdf6efc
 | 结果预览 | 查看图片、音视频、Markdown 和隔离 HTML，下载原文件 |
 | 触屏终端 | 中文命令编辑、快捷命令、复制、列宽与横向查看，断线后附着原 tmux shell |
 | 后台任务 | 排队执行构建、测试或批处理，查看日志、取消、编辑记录和复制重跑 |
-| 用量与提醒 | 查看账号额度与按会话 Token；主动开启 Android 完成/待批准提醒 |
+| 用量与提醒 | 查看账号额度与按会话 Token；按天/按模型统计输入、输出、缓存命中，按自设单价估算金额；图示当前上下文占用；主动开启 Android 完成/待批准提醒 |
 | 服务器监测 | 内存、CPU 负载与各分区磁盘占用；空间紧张时首页提示，避免写满磁盘让任务悄悄失败 |
 | 代理配置 | 引导式配置与源码编辑，管理用户级 Skills、MCP 和插件 |
 
@@ -78,7 +78,7 @@ https://github.com/user-attachments/assets/f049a6e0-826f-4ae6-9f05-81e6abdf6efc
 
 项目与 GitHub 仓库均已更名为 **Relquay · 云渡**。已有实例升级时保留原数据目录与服务名；本地仓库可运行 `git remote set-url origin https://github.com/leechyi325/Relquay.git` 更新远程地址。
 
-当前源码版本 **0.4.11**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
+当前源码版本 **0.4.12**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
 
 ### 第一步：准备环境
 
@@ -149,14 +149,14 @@ npm run build
 npm run server:package
 ```
 
-生成 `artifacts/relquay-server-0.4.11.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
+生成 `artifacts/relquay-server-0.4.12.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
 
 收到包与校验文件后，在两者所在目录执行：
 
 ```bash
-sha256sum -c relquay-server-0.4.11.tar.gz.sha256
+sha256sum -c relquay-server-0.4.12.tar.gz.sha256
 mkdir -p "$HOME/relquay/app"
-tar -xzf relquay-server-0.4.11.tar.gz --strip-components=1 -C "$HOME/relquay/app"
+tar -xzf relquay-server-0.4.12.tar.gz --strip-components=1 -C "$HOME/relquay/app"
 cd "$HOME/relquay/app"
 npm ci --include=dev
 npm ci --prefix upstream
@@ -223,7 +223,7 @@ curl -f http://127.0.0.1:3080/api/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/api/files
 ```
 
-应分别得到健康 JSON（0.4.11）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
+应分别得到健康 JSON（0.4.12）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
 
 #### 5. 配置 HTTPS 与后台常驻
 
@@ -326,10 +326,19 @@ docs/      安装、使用、配置和维护说明（media/ 为首页演示成�
 ## 更新记录
 
 <details>
-<summary>展开版本历史（当前 0.4.11）</summary>
+<summary>展开版本历史（当前 0.4.12）</summary>
 
 
-按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.11。
+按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.12。
+
+### 0.4.12 · 2026-12-04
+
+- 快速命令面板更清爽：打开时默认只看「常用」，其他来源与「全部」用标签切换；每条命令只占名称和一行说明，放不下的才有展开按钮（插件命令的完整写法在展开后显示）。
+- 「额度与 Token」新增「用量与金额」页：今天 / 近 7 天 / 近 30 天 / 全部，可按代理筛选；输入、输出、缓存命中、缓存写入、命中率、按天（跨度长时按月）趋势图和按模型明细；可按模型填写每百万 Token 单价（美元或人民币）估算金额，没填价的部分明确标出。数据来自服务器上的会话记录（含子代理），并存入状态目录的账本，代理清理旧记录或删除会话后统计不丢。
+- 新增上下文占用图示：对话标题下方显示占用百分比，点开看分段条形图和分项（系统提示词、工具、Skills、记忆文件、对话消息等）。Claude 会话的数值来自 Claude Code 自己的统计，读取不发消息、不写会话记录；Codex 只有最近一次调用的用量，不分项。
+- 修复：App 里新建的 Claude 会话编号与记录文件名不同，导致「会话累计 Token」读不到数据。
+- 修复：CloudCLI 重启后按 160,000 计算上下文窗口，100 万窗口的会话占用百分比严重偏高；现在以 Claude Code 报告的窗口为准。
+- Android versionCode 19，与 0.4.11 同一签名配置；新界面打包在 APK 内，需安装新版 APK，且服务器要升级到 0.4.12 才有用量统计与上下文接口。
 
 ### 0.4.11 · 2026-12-01
 

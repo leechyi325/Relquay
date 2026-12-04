@@ -1,6 +1,6 @@
 # 架构与合同
 
-适用版本：**0.4.11**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
+适用版本：**0.4.12**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
 
 ## 范围与数据流
 
@@ -101,6 +101,12 @@ Android 使用用户开启的 specialUse 前台服务，每 15 秒顺序轮询�
 
 通知 Intent 仅含 origin 和不透明事件 ID，匹配已知服务器、恢复登录、认证查询目标后导航；冷启动消费要等活动 React effect 接受，兼容 StrictMode。系统强停和省电限制不绕过。
 
+## 用量账本与上下文
+
+`TokenLedger`（`server/token-ledger.ts`）从 `~/.claude/projects/**/*.jsonl`（含 `subagents/`）和 `~/.codex/sessions`、`archived_sessions` 提取逐次调用（遵循 `CLAUDE_CONFIG_DIR` / `CODEX_HOME`）。Claude 按 `message.id` 取最后一行，跳过 `<synthetic>`，缓存写入按 5 分钟 / 1 小时分开；Codex 用 `token_usage_record` 的 `response_id` 去重，旧格式用 `token_count` 累计值增量还原，输入中的缓存部分单独拆出。只重读 mtime 或大小变化的文件；结果追加到状态目录的 `token-ledger.jsonl`（只有时间、模型和数字，600 权限），文件戳在 `token-ledger-files.json`。网关启动时和之后每小时收账一次，删除会话前也收一次，因此代理清理旧记录后历史仍在。汇总与计价在 `shared/token-stats.ts`：按客户端传入的时区分日，单价存 `token-prices.json`，缺价的 Token 单独计为 `unpriced`。
+
+上下文：`GET /api/conversations/:id/context` 对 Claude 用同一 Agent SDK 以 `resume` + `persistSession:false`、停用钩子启动进程，调用 `getContextUsage({detail:'summary'})` 后关闭；不发消息、不调用模型，已实测不改动会话记录，85MB 的会话约 1 秒。会话记录未变化时复用结果，没有记录文件时返回 `breakdown: null`、不启动进程。Codex 读线程记录里最后一条 `token_count`。`/context/summary` 只返回总量与窗口，供标题栏标签使用。CloudCLI 重启后会把窗口按 160,000 计算，因此 Claude 的窗口大小取自 `getContextUsage`：每个会话最多为此启动一次进程，之后用 CloudCLI 的最新用量配上记住的窗口；「额度与 Token」里的占用百分比在窗口已知时同样替换。App 会话编号与 Claude 记录文件名可能不同，统一经 CloudCLI 数据库的 `jsonl_path` 换算（`claudeTranscript`）。
+
 ## 快速命令与 Skills
 
 面板和 `/` `$` 联想用同一份清单，由 `GET /api/conversations/:id/commands` 提供。读取目录始终是服务器按会话查到的项目目录，不接受客户端传入路径；目录不存在时退回工作区根。清单每次实时读取，不扫描文件系统，所以新装的 Skill 无需任何适配。
@@ -138,6 +144,8 @@ Skills 仅管理独立用户目录，限制名称/描述、256KB 文稿、20MB/2
 | `/api/agents/:provider/skills`、`/mcp`、`/plugins` | 用户级扩展 |
 | `/api/jobs`、`/:id`、`/:id/cancel`、`/:id/log` | 任务增查改删、取消、日志 |
 | `/api/usage/accounts`、`/api/usage/sessions`、`/api/usage/sessions/:id` | 账号和会话用量；列表 provider/search/offset/limit，limit 1–100、offset 0–10000、search ≤200 字 |
+| `/api/usage/stats`、`/api/usage/prices` | 用量汇总（`range` today/7d/30d/all、`provider`、`timeZone`）；单价读取与 PUT 保存 |
+| `/api/conversations/:id/context`、`/context/summary` | 上下文组成；仅总量与窗口 |
 | `/api/notifications`、`/:id`、`/:id/read`、`/read-all` | 提醒与读取状态 |
 | `/api/conversations/:id/queue`、`/:item`、`/resume` | 排队消息查询、添加、取消、继续 |
 | `/api/conversations/:id/commands` | 当前会话可用的命令与 Skills（Claude：向 Claude Code 实时读取；Codex：`skills/list`），no-store；读取失败 502 |

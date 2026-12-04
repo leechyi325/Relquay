@@ -10,6 +10,7 @@ import { Extensions } from '../server/extensions.ts';
 import { AgentConfigs } from '../server/agent-config.ts';
 import { createStudio } from '../server/app.ts';
 import { ClaudeCommands } from '../server/claude-commands.ts';
+import { ClaudeContext } from '../server/context.ts';
 export async function fixture(port = 0) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'roamdeck-test-'));
   for (const root of ['project', 'inputs', 'outputs', 'logs']) await fs.mkdir(path.join(temp, root));
@@ -99,11 +100,21 @@ export async function fixture(port = 0) {
   const commandCalls: string[] = [];
   const claudeCommands = new ClaudeCommands(async cwd => { commandCalls.push(cwd); return [
     { name: 'compact', description: 'Free up context', builtin: true },
-    { name: 'grill-me', description: 'Stress test a plan (user)', argumentHint: '' },
+    { name: 'grill-me', description: 'Stress test a plan by asking relentless questions about every branch of the design until nothing is left unexamined (user)', argumentHint: '' },
     { name: 'deploy', description: 'Ship it (project)', argumentHint: '[env]' },
     { name: 'demo:ars-full', description: '(demo) Full pipeline', aliases: ['ars-full'] }
   ]; }, 0);
-  const studio = createStudio({ claudeCommands, agentConfigs, extensions, codexCommand: process.execPath, codexArgs: [path.resolve('tests/codex-fixture.mjs')], claudeQuota: new ClaudeQuota(path.join(temp, 'no-credentials')), base: temp, state: path.join(temp, 'state'), cloud: `http://127.0.0.1:${address.port}`, dist: path.resolve('dist'), origin: 'http://127.0.0.1:' + port, allowedDirectories: [temp], cloudAssets: path.join(temp, 'cloud-assets'), clientOrigins: ['http://127.0.0.1:3090'] });
+  const contextCalls: { cwd: string; sessionId: string }[] = [];
+  const claudeContext = new ClaudeContext(async input => { contextCalls.push(input); return {
+    model: 'claude-test', totalTokens: 46000, maxTokens: 200000, categories: [
+      { id: 'system_prompt', name: 'System prompt', tokens: 3000, kind: 'used' }, { id: 'system_tools', name: 'System tools', tokens: 12000, kind: 'used' },
+      { id: 'skills', name: 'Skills', tokens: 6000, kind: 'used' }, { id: 'memory_files', name: 'Memory files', tokens: 1000, kind: 'used' }, { id: 'messages', name: 'Messages', tokens: 24000, kind: 'used' },
+      { id: 'system_tools_deferred', name: 'System tools (deferred)', tokens: 9000, kind: 'deferred' }, { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 33000, kind: 'buffer' }, { id: 'free_space', name: 'Free space', tokens: 121000, kind: 'free' },
+    ], memoryFiles: [{ path: '/workspace/demo/CLAUDE.md', tokens: 1000 }], mcpTools: [], skills: { skillFrontmatter: [{ name: 'grill-me', tokens: 120 }] },
+  }; });
+  const transcripts = new Map<string, string>();
+  const claudeDirectory = path.join(temp, 'claude-home'), codexDirectory = path.join(temp, 'codex-home');
+  const studio = createStudio({ claudeContext, claudeHome: claudeDirectory, codexHome: codexDirectory, transcripts: id => transcripts.get(id), claudeCommands, agentConfigs, extensions, codexCommand: process.execPath, codexArgs: [path.resolve('tests/codex-fixture.mjs')], claudeQuota: new ClaudeQuota(path.join(temp, 'no-credentials')), base: temp, state: path.join(temp, 'state'), cloud: `http://127.0.0.1:${address.port}`, dist: path.resolve('dist'), origin: 'http://127.0.0.1:' + port, allowedDirectories: [temp], cloudAssets: path.join(temp, 'cloud-assets'), clientOrigins: ['http://127.0.0.1:3090'] });
   studio.server.listen(port, '127.0.0.1'); await once(studio.server, 'listening');
   const studioPort = (studio.server.address() as { port: number }).port, base = `http://127.0.0.1:${studioPort}`;
   const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'test-owner', password: 'fixture-password' }) });
@@ -118,6 +129,6 @@ export async function fixture(port = 0) {
   };
   const rawCall = (url: string, options?: RequestInit) => fetch(base + url, { ...options, headers: { Authorization: `Bearer ${token}`, ...(options?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options?.headers } });
   const close = async () => { studio.close(); wss.clients.forEach(c => c.terminate()); wss.close(); upstream.close(); await fs.rm(temp, { recursive: true, force: true }); };
-  return { temp, base, token, call, close, studio, commandCalls, projects, catalog, running, sentMessages, publish, publishTerminal, extensions };
+  return { temp, base, token, call, close, studio, commandCalls, contextCalls, transcripts, claudeDirectory, codexDirectory, projects, catalog, running, sentMessages, publish, publishTerminal, extensions };
 }
 export async function until(condition: () => boolean, timeout = 5000) { const start = Date.now(); while (!condition()) { if (Date.now() - start > timeout) throw new Error('Timed out waiting for state'); await new Promise(r => setTimeout(r, 25)); } }

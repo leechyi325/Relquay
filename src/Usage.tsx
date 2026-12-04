@@ -1,5 +1,7 @@
 import { quotaReset } from '../shared/time';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { TokenStats } from './TokenStats';
 import { BarChart3, Check, ChevronDown, Clock3, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import { api } from './api';
 import { Sheet } from './Files';
@@ -8,7 +10,7 @@ export const tokenNumber = (value?: number) => value === undefined ? '—' : Int
 const providerNames = { claude: 'Claude Code', codex: 'Codex' };
 function windowName(minutes?: number) { return minutes === undefined ? '额度窗口' : minutes < 60 ? `${minutes} 分钟` : minutes < 1440 ? `${minutes / 60} 小时` : `${minutes / 1440} 天`; }
 export function UsagePanel({ close, sessionId, provider }: { close: () => void; sessionId?: string; provider?: 'claude' | 'codex' }) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now()), [tab, setTab] = useState<'quota' | 'stats'>('quota');
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const [accounts, setAccounts] = useState<AccountUsage[]>([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), [refresh, setRefresh] = useState(0);
@@ -19,11 +21,13 @@ export function UsagePanel({ close, sessionId, provider }: { close: () => void; 
     void Promise.allSettled([accounts, usage]).then(results => { if (live) { const failure = results.find(result => result.status === 'rejected'); setError(failure?.status === 'rejected' ? String(failure.reason) : ''); setBusy(false); } });
     return () => { live = false; };
   }, [sessionId, refresh]);
-  return <Sheet title="额度与 Token" close={close}><div className="usage-heading"><p>当前服务器上的账号 · 实际返回数据</p><button className="icon-button" aria-label="刷新用量" disabled={busy} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={18} className={busy ? 'spin' : ''}/></button></div>{busy && !accounts.length && <div className="empty"><LoaderCircle className="spin"/><p>正在读取账号额度…</p></div>}{error && <div className="error-banner" role="alert">{error}</div>}
+  const tabs = <div className="usage-tabs" role="tablist" aria-label="用量内容">{([['quota', '额度与会话'], ['stats', '用量与金额']] as const).map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}</div>;
+  if (tab === 'stats') return <Sheet title="额度与 Token" close={close}>{tabs}<TokenStats/></Sheet>;
+  return <Sheet title="额度与 Token" close={close}>{tabs}<div className="usage-heading"><p>当前服务器上的账号 · 实际返回数据</p><button className="icon-button" aria-label="刷新用量" disabled={busy} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={18} className={busy ? 'spin' : ''}/></button></div>{busy && !accounts.length && <div className="empty"><LoaderCircle className="spin"/><p>正在读取账号额度…</p></div>}{error && <div className="error-banner" role="alert">{error}</div>}
     {accounts.filter(account => !provider || account.provider === provider).map(account => <section className="quota-card" key={account.provider}><div className="quota-title"><span className={'quota-symbol ' + account.provider}>{account.provider === 'claude' ? '✳' : '⌘'}</span><div><h3>{providerNames[account.provider]}</h3><small>{new Date(account.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} 更新</small></div><span className={'quota-state ' + account.status}>{account.status === 'unavailable' ? '暂不可用' : account.status === 'partial' ? '部分数据' : '已报告'}</span></div>{account.windows.length ? account.windows.map(window => <div className="quota-window" key={window.id}><div><strong>{window.durationMinutes ? windowName(window.durationMinutes) : window.name}</strong><span>剩余 <b>{Math.max(0, 100 - window.usedPercent).toFixed(0)}%</b></span></div><progress max={100} value={Math.max(0, 100 - window.usedPercent)} className={window.usedPercent >= 90 ? 'low-quota' : ''}/><footer><span>{window.name} · 已用 {window.usedPercent.toFixed(0)}%</span>{window.resetsAt && <span><Clock3 size={11}/><span className="reset-times"><strong>{quotaReset(window.resetsAt, now, timeZone).remaining}</strong><small>{quotaReset(window.resetsAt, now, timeZone).absolute}</small></span></span>}</footer></div>) : <p className="quota-unavailable">{account.reason ?? '当前登录方式未提供额度窗口'}</p>}{account.credits && <p className="usage-footnote">额外额度：{account.credits.unlimited ? '不限量' : account.credits.balance ?? (account.credits.hasCredits ? '有可用额度，余额未提供' : '无可用额外额度')}</p>}<details className="account-token-details"><summary aria-label={providerNames[account.provider] + ' Token 统计'}><BarChart3 size={16}/><span>Token 统计</span><ChevronDown size={15}/></summary><div>{account.lifetimeTokens !== undefined && <div className="account-token-total"><span>账号累计 Token</span><strong>{tokenNumber(account.lifetimeTokens)}</strong></div>}{account.daily?.length ? <div className="daily-usage"><span>最近报告的每日 Token</span>{account.daily.slice(-7).map(day => <div key={day.date}><span>{day.date}</span><strong>{tokenNumber(day.tokens)}</strong></div>)}</div> : null}{account.lifetimeTokens === undefined && !account.daily?.length && <p className="quota-unavailable">账号未返回累计或每日 Token 数据。</p>}</div></details><p className="usage-source">{account.source}</p></section>)}
     {(!provider || provider === 'claude') && <QuotaRefreshCard refresh={refresh}/>}
     {sessionId && <CurrentSessionUsage id={sessionId} refresh={refresh}/>}<SessionUsageDisclosure current={sessionId ? undefined : sessionId} refresh={refresh} other={!!sessionId}/>
-    <p className="inline-note usage-timezone">重置时间按此设备时区显示：{timeZone}。来自服务端的同一时间戳，不受服务器系统时区影响。</p><p className="inline-note">额度窗口不是 Token 余额。账号接口最多每分钟更新一次；未返回的数据显示「—」。这里不会估算费用，也不会消耗重置额度。</p>
+    <p className="inline-note usage-timezone">重置时间按此设备时区显示：{timeZone}。来自服务端的同一时间戳，不受服务器系统时区影响。</p><p className="inline-note">额度窗口不是 Token 余额。账号接口最多每分钟更新一次；未返回的数据显示「—」。金额估算在「用量与金额」页按你填的单价计算；查看不会消耗重置额度。</p>
   </Sheet>;
 }
 function TokenDetails({ snapshot, cumulative }: { snapshot: TokenSnapshot | null; cumulative?: TranscriptTotals | null }) {
@@ -81,5 +85,5 @@ function SessionUsageBrowser({ current, refresh }: { current?: string; refresh: 
 }
 export function SessionTokenButton({ sessionId, provider }: { sessionId: string; provider: 'claude' | 'codex'; changed: number }) {
   const [open, setOpen] = useState(false);
-  return <><button className="session-token-button" aria-label="查看本会话 Token 与额度" title="Token 与额度" onClick={() => setOpen(true)}><BarChart3 size={19}/></button>{open && <UsagePanel sessionId={sessionId} provider={provider} close={() => setOpen(false)}/>}</>;
+  return <><button className="session-token-button" aria-label="查看本会话 Token 与额度" title="Token 与额度" onClick={() => setOpen(true)}><BarChart3 size={19}/></button>{open && createPortal(<UsagePanel sessionId={sessionId} provider={provider} close={() => setOpen(false)}/>, document.body)}</>;
 }

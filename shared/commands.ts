@@ -63,15 +63,15 @@ export function searchCommands(entries: CommandEntry[], query: string, limit = I
 }
 
 export type CommandGroup = { id: string; title: string; label: string; items: CommandEntry[] };
-/** 面板分组顺序：我的（用户与项目）→ 各插件 → 常用（自带）→ 代理附带 Skills。找 Skill 是主要用途，所以排在前面。 */
+/** 面板分组顺序：常用（自带）→ 我的（用户与项目）→ 各插件 → 代理附带 Skills。面板默认停在“常用”。 */
 export function groupCommands(entries: CommandEntry[], agent = 'Claude Code'): CommandGroup[] {
   const plugins = new Map<string, CommandEntry[]>();
   for (const item of entries) if (item.source === 'plugin') plugins.set(item.plugin ?? '', [...(plugins.get(item.plugin ?? '') ?? []), item]);
   const of = (...sources: CommandEntry['source'][]) => entries.filter(item => sources.includes(item.source));
   return [
+    { id: 'builtin', title: '常用命令', label: '常用', items: of('builtin') },
     { id: 'mine', title: '我的 Skills 与命令', label: '我的', items: of('user', 'project') },
     ...[...plugins].sort((a, b) => a[0].localeCompare(b[0])).map(([name, items]) => ({ id: 'plugin:' + name, title: '插件 · ' + name, label: name, items })),
-    { id: 'builtin', title: '常用命令', label: '常用', items: of('builtin') },
     { id: 'bundled', title: agent + ' 附带', label: '附带', items: of('bundled') }
   ].filter(group => group.items.length > 0);
 }

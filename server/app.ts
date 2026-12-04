@@ -18,6 +18,9 @@ import { claudeAliases, cloudModels, locate, validateModel } from './models.ts';
 import { ClaudeCommands, sdkCommandLoader } from './claude-commands.ts';
 import { classifyCodexSkills } from '../shared/commands.ts';
 import { diskVolumes } from './disks.ts';
+import { TokenLedger, claudeHome, codexHome } from './token-ledger.ts';
+import { ClaudeContext, sdkContextLoader, codexThreadContext, claudeTranscript } from './context.ts';
+import { aggregate, pricingSchema, statsRanges } from '../shared/token-stats.ts';
 import { Files, HttpError, streamFile } from './files.ts';
 import { Extensions } from './extensions.ts';
 import { providerSchema, extensionName, mcpWriteSchema, skillWriteSchema, pluginIdSchema, docKindSchema, docWriteSchema } from '../shared/extensions.ts';
@@ -40,7 +43,7 @@ import type { ResolvedAttachment } from './attachments.ts';
 import type { ChatEvent } from '../shared/protocol.ts';
 
 const exec = promisify(execFile);
-type Config = { claudeCommand?: string; base: string; state: string; cloud: string; dist: string; origin: string; filebrowser?: string; envFile?: string; allowedDirectories?: string[]; cloudAssets?: string; clientOrigins?: string[]; codexCommand?: string; codexArgs?: string[]; claudeQuota?: ClaudeQuota; agentConfigs?: AgentConfigs; extensions?: Extensions; transcripts?: TranscriptPath; claudeCommands?: ClaudeCommands };
+type Config = { claudeCommand?: string; base: string; state: string; cloud: string; dist: string; origin: string; filebrowser?: string; envFile?: string; allowedDirectories?: string[]; cloudAssets?: string; clientOrigins?: string[]; codexCommand?: string; codexArgs?: string[]; claudeQuota?: ClaudeQuota; agentConfigs?: AgentConfigs; extensions?: Extensions; transcripts?: TranscriptPath; claudeCommands?: ClaudeCommands; claudeContext?: ClaudeContext; claudeHome?: string; codexHome?: string };
 type LoginSession = { token: string; cloudToken: string; username: string; expires: number };
 const readBearer = (req: Request) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
 const readCookie = (req: Request) => /(?:^|;\s*)studio=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
@@ -53,12 +56,20 @@ export function createStudio(config: Config) {
   const modules = new FileModules(config.base, config.state, config.allowedDirectories);
   const extensions = config.extensions ?? new Extensions(config.state, agentConfigs, input => modules.directory(input));
   // 与 CloudCLI 用同一个 Agent SDK 和同一个 claude 可执行文件，列表就是真实会话里能用的命令。
-  const claudeCommands = config.claudeCommands ?? new ClaudeCommands(sdkCommandLoader(fileURLToPath(new URL('../upstream/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs', import.meta.url)), () => locate(config.claudeCommand ?? 'claude')));
+  const sdkEntry = fileURLToPath(new URL('../upstream/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs', import.meta.url)), claudeExecutable = () => locate(config.claudeCommand ?? 'claude');
+  const claudeCommands = config.claudeCommands ?? new ClaudeCommands(sdkCommandLoader(sdkEntry, claudeExecutable));
+  const claudeContexts = config.claudeContext ?? new ClaudeContext(sdkContextLoader(sdkEntry, claudeExecutable));
+  const claudeProjects = path.join(config.claudeHome ?? claudeHome(), 'projects'), codexRoots = ['sessions', 'archived_sessions'].map(name => path.join(config.codexHome ?? codexHome(), name));
+  const ledger = new TokenLedger(config.state, claudeProjects, codexRoots);
+  const transcripts = config.transcripts ?? cloudTranscripts();
+  const claudeFile = (id: string) => claudeTranscript(id, transcripts, claudeProjects);
+  // 会话累计读的是记录文件，App 的会话编号要先换成记录文件名。
+  const claudeTotals = async (id: string) => { const file = await claudeFile(id); return file ? claudeTranscriptTotals(path.basename(file, '.jsonl'), claudeProjects) : null; };
   const files = new Files(config.base, id => modules.root(id)), jobs = new Jobs(path.join(config.state, 'jobs'), files, config.envFile, job => notices.job(job));
   // Set once the queue exists; the Codex bridge may replay interrupted runs while it is being constructed.
   const hooks = { event: (_event: ChatEvent) => {} };
   const codex = new CodexBridge(path.join(config.state, 'codex'), config.codexCommand ?? 'codex', config.codexArgs ?? ['app-server', '--listen', 'stdio://'], event => { notices.ingest(event, 'codex'); usage.ingest(event); hooks.event(event); });
-  const historyCache = new HistoryCache(config.transcripts ?? cloudTranscripts());
+  const historyCache = new HistoryCache(transcripts);
   const attachments = new Attachments(path.join(config.state, 'attachments'), files, config.cloudAssets ?? path.join(os.homedir(), '.cloudcli/assets'));
   const app = express(); app.disable('x-powered-by'); app.set('trust proxy', 'loopback');
   const server = createServer(app), wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
@@ -216,7 +227,7 @@ export function createStudio(config: Config) {
     const rows = usage.sessions(recentConversations(known), id => codex.resolveId(id)).filter(row => (!query.provider || row.provider === query.provider) && (!search || [row.title, row.projectName, row.sessionId].some(value => value.toLocaleLowerCase().includes(search))));
     const items = await Promise.all(rows.slice(query.offset, query.offset + query.limit).map(async row => {
       if (row.provider !== 'claude') return row;
-      const totals = await claudeTranscriptTotals(row.sessionId).catch(() => null);
+      const totals = await claudeTotals(row.sessionId).catch(() => null);
       return totals ? { ...row, cumulativeTokens: totals.inputTokens + totals.outputTokens + totals.cacheReadTokens + totals.cacheWriteTokens } : row;
     }));
     res.set('Cache-Control', 'no-store'); res.json({ items, total: rows.length, hasMore: rows.length > query.offset + query.limit, warning });
@@ -233,10 +244,21 @@ export function createStudio(config: Config) {
       }
     }
     res.set('Cache-Control', 'no-store');
-    const snapshot = usage.forSession(id, value => codex.resolveId(value));
-    const cumulative = snapshot?.provider === 'claude' || (!snapshot && !codex.has(id)) ? await claudeTranscriptTotals(id).catch(() => null) : null;
+    let snapshot = usage.forSession(id, value => codex.resolveId(value));
+    if (snapshot?.provider === 'claude') {
+      const file = await claudeFile(id), window = file ? claudeContexts.window(file) : undefined;
+      if (window) snapshot = { ...snapshot, contextWindow: window };
+    }
+    const cumulative = snapshot?.provider === 'claude' || (!snapshot && !codex.has(id)) ? await claudeTotals(id).catch(() => null) : null;
     res.json({ snapshot, cumulative, reason: snapshot || cumulative ? undefined : '首轮返回用量后显示；尚未报告的数据不会估算' });
   }));
+  app.get('/api/usage/stats', asyncRoute(async (req, res) => {
+    const query = z.object({ range: z.enum(statsRanges).default('7d'), provider: z.enum(['claude', 'codex']).optional(), timeZone: z.string().max(64).default('UTC').refine(zone => { try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; } }, '无法识别的时区') }).parse(req.query);
+    await ledger.refresh();
+    res.set('Cache-Control', 'no-store').json(aggregate(ledger.all(), ledger.pricing(), query));
+  }));
+  app.get('/api/usage/prices', (_req, res) => { res.set('Cache-Control', 'no-store').json(ledger.pricing()); });
+  app.put('/api/usage/prices', (req, res, next) => { try { const value = pricingSchema.parse(req.body); ledger.setPricing(value); res.json(value); } catch (e) { next(e); } });
   app.get('/api/notifications', (req, res, next) => { try { observer.start(); const after = z.coerce.number().int().nonnegative().optional().parse(req.query.after); res.json(notices.page(after)); } catch(e) { next(e); } });
   app.get('/api/notifications/:id', (req, res, next) => { try { res.json(notices.get(String(req.params.id))); } catch(e) { next(e); } });
   app.post('/api/notifications/read-all', (_req, res) => { notices.read(); res.json({ ok: true }); });
@@ -313,6 +335,27 @@ export function createStudio(config: Config) {
     if (info.provider === 'claude') { res.json(await claudeCommands.list(directory)); return; }
     try { res.json(classifyCodexSkills(await codex.skills(directory))); } catch { throw new HttpError(502, '暂时无法读取 Codex 的 Skill 列表'); }
   }));
+  app.get('/api/conversations/:id/context', asyncRoute(async (req, res) => {
+    const info = await conversation(String(req.params.id), res.locals.session.cloudToken);
+    res.set('Cache-Control', 'no-store');
+    if (info.provider === 'codex') { res.json({ breakdown: await codexThreadContext(codexRoots, codex.sessions.get(info.sessionId)?.threadId ?? info.sessionId) }); return; }
+    const file = await claudeFile(info.sessionId);
+    res.json({ breakdown: file ? await claudeContexts.read(file, info.projectPath && existsSync(info.projectPath) ? info.projectPath : config.base) : null });
+  }));
+  // 标题栏标签只要总量与窗口；每个会话最多为问窗口大小启动一次代理进程。
+  app.get('/api/conversations/:id/context/summary', asyncRoute(async (req, res) => {
+    const info = await conversation(String(req.params.id), res.locals.session.cloudToken);
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (info.provider === 'codex') {
+        const found = await codexThreadContext(codexRoots, codex.sessions.get(info.sessionId)?.threadId ?? info.sessionId);
+        res.json({ used: found?.used, window: found?.window }); return;
+      }
+      const file = await claudeFile(info.sessionId);
+      if (!file) { res.json({}); return; }
+      res.json(await claudeContexts.summary(file, info.projectPath && existsSync(info.projectPath) ? info.projectPath : config.base, async () => claudeTokens((await cloud('/providers/sessions/' + info.sessionId + '/token-usage', res.locals.session.cloudToken)).data).contextTokens || undefined));
+    } catch { res.json({}); }
+  }));
   app.put('/api/conversations/:id', asyncRoute(async (req, res) => {
     const body = conversationRename.parse(req.body), token = res.locals.session.cloudToken;
     const current = await conversation(String(req.params.id), token);
@@ -329,6 +372,8 @@ export function createStudio(config: Config) {
     if (codex.sessions.get(id)?.processing) throw new HttpError(409, '会话正在运行，请先停止后再删除');
     const running = await cloud('/providers/sessions/running', token);
     if (z.array(z.object({ sessionId: z.string() })).parse(running.data.sessions).some(value => value.sessionId === id || value.sessionId === nativeId)) throw new HttpError(409, '会话正在运行，请先停止后再删除');
+    // 删除会话会连记录一起删掉，先把它的用量记入账本。
+    await ledger.refresh().catch(() => {});
     if (codex.has(id)) await codex.archive(id);
     try { await cloud(`/providers/sessions/${id}?force=true&deletedFromDisk=true`, token, { method: 'DELETE' }); }
     catch(error) { if (!codex.has(id) || !(error instanceof HttpError) || error.status !== 404) throw error; }
@@ -613,5 +658,5 @@ export function createStudio(config: Config) {
     } catch { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); }
   });
   setTimeout(() => { void jobs.pump(); observer.start(); }, 0).unref();
-  return { app, server, jobs, files, codex, notices, usage, drafts, markUsed, close: () => { quotaRefresh.stop(); observer.close(); codex.close(); jobs.stop(); wss.clients.forEach(c => c.close()); wss.close(); server.close(); } };
+  return { app, server, jobs, files, codex, notices, usage, ledger, drafts, markUsed, close: () => { ledger.stop(); quotaRefresh.stop(); observer.close(); codex.close(); jobs.stop(); wss.clients.forEach(c => c.close()); wss.close(); server.close(); } };
 }

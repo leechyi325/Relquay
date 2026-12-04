@@ -43,11 +43,11 @@ test('search matches names, aliases, plugin-less short names and descriptions in
   assert.equal(searchCommands(list, 'a').length > searchCommands(list, 'a', 2).length, true);
 });
 
-test('groups put own skills and plugins before the built-in commands and give every plugin its own section', () => {
+test('groups put the common commands first, then own skills and plugins, and give every plugin its own section', () => {
   const groups = groupCommands(classifyCommands(raw));
-  assert.deepEqual(groups.map(group => group.id), ['mine', 'plugin:academic-research-skills', 'plugin:lemo-opuscar', 'builtin', 'bundled']);
-  assert.deepEqual(groups[0].items.map(item => item.name), ['grill-me', 'my-proj-skill']);
-  assert.equal(groups[1].items.length, 2); assert.deepEqual(groups.map(group => group.label), ['我的', 'academic-research-skills', 'lemo-opuscar', '常用', '附带']);
+  assert.deepEqual(groups.map(group => group.id), ['builtin', 'mine', 'plugin:academic-research-skills', 'plugin:lemo-opuscar', 'bundled']);
+  assert.deepEqual(groups[1].items.map(item => item.name), ['grill-me', 'my-proj-skill']);
+  assert.equal(groups[2].items.length, 2); assert.deepEqual(groups.map(group => group.label), ['常用', '我的', 'academic-research-skills', 'lemo-opuscar', '附带']);
   assert.deepEqual(groupCommands([]), []);
 });
 

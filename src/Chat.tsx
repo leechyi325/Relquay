@@ -11,6 +11,7 @@ import { readDraft, writeDraft } from './drafts';
 import { FileViewer, Sheet, bytes } from './Files';
 import { useConversationPath } from './Sessions';
 import { SessionTokenButton } from './Usage';
+import { ContextChip } from './Context';
 import { Interactions } from './Interactions';
 import { ServerFilePicker } from './ChatFiles';
 import { QuickCommands, useCommands } from './QuickCommands';
@@ -111,7 +112,9 @@ export function Chat({ conversation, back, reference, clearReference, toast, man
   const entries: (ChatEvent | ChatEvent[] | Fold)[] = foldWork ? foldProcess(messages, chat.processing) : groupTools(messages);
   const lastFold = entries.findLastIndex(entry => isFold(entry)), lastUser = entries.findLastIndex(entry => !Array.isArray(entry) && !isFold(entry) && entry.kind === 'text' && entry.role === 'user');
   const failure =  chat.events.findLast(event => event.kind === 'interaction_error');
-  return <div className="chat-page"><div className="chat-heading"><button className="icon-button" aria-label="返回工作台" onClick={back}><ArrowLeft size={20}/></button><div><h2>{conversation.sessionTitle}</h2><span>{names[conversation.provider]} <i/> {!chat.ready ? '正在连接' : chat.connected || !chat.reconnecting ? chat.permissions.length ? '等待你的回应' : chat.processing ? '正在工作' : '已连接' : '正在重连'}</span></div>{messages.some(event => event.kind === 'text' && event.role === 'user') && <button className="icon-button" aria-label="问答目录" onClick={() => setTurnsOpen(true)}><ListOrdered size={20}/></button>}<SessionTokenButton sessionId={conversation.sessionId} provider={conversation.provider} changed={chat.events.filter(event => event.kind === 'complete' || event.kind === 'token_usage' || event.tokenBudget).length}/><button className="icon-button" aria-label="会话信息" onClick={() => setDetails(true)}><MoreHorizontal size={21}/></button></div>
+  // 代理每次报告用量或回合结束时，标题栏的上下文与用量入口跟着刷新。
+  const usageEvents = chat.events.filter(event => event.kind === 'complete' || event.kind === 'token_usage' || event.tokenBudget).length;
+  return <div className="chat-page"><div className="chat-heading"><button className="icon-button" aria-label="返回工作台" onClick={back}><ArrowLeft size={20}/></button><div><h2>{conversation.sessionTitle}</h2><div className="chat-status"><span>{names[conversation.provider]} <i/> {!chat.ready ? '正在连接' : chat.connected || !chat.reconnecting ? chat.permissions.length ? '等待你的回应' : chat.processing ? '正在工作' : '已连接' : '正在重连'}</span><ContextChip sessionId={conversation.sessionId} changed={usageEvents}/></div></div>{messages.some(event => event.kind === 'text' && event.role === 'user') && <button className="icon-button" aria-label="问答目录" onClick={() => setTurnsOpen(true)}><ListOrdered size={20}/></button>}<SessionTokenButton sessionId={conversation.sessionId} provider={conversation.provider} changed={usageEvents}/><button className="icon-button" aria-label="会话信息" onClick={() => setDetails(true)}><MoreHorizontal size={21}/></button></div>
     {chat.syncing && messages.length > 0 && <div className="sync-note" role="status"><span><LoaderCircle size={13} className="spin"/>正在同步最新消息…</span></div>}
     <div className="chat-scroll" ref={scroll} onScroll={() => { const node = scroll.current; if (!node) return; const gap = node.scrollHeight - node.scrollTop - node.clientHeight; pinned.current = gap < 100; const far = gap > 700; setAway(previous => previous === far ? previous : far); }}>
       {chat.hasMore && <button className="history-more" disabled={chat.loadingHistory} onClick={loadOlder}>{chat.loadingHistory ? '正在读取…' : '加载更早的消息'}</button>}

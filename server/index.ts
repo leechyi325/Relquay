@@ -12,5 +12,6 @@ const studio = createStudio({
   allowedDirectories: process.env.STUDIO_BROWSE_ROOTS?.split(path.delimiter).filter(Boolean),
   clientOrigins: process.env.STUDIO_CLIENT_ORIGINS?.split(',').map(value => new URL(value.trim()).origin),
 });
+studio.ledger.start();
 studio.server.listen(Number(process.env.STUDIO_PORT ?? 3080), process.env.STUDIO_HOST ?? '127.0.0.1', () => console.log(`${productName} ready`));
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { studio.close(); setTimeout(() => process.exit(0), 4000).unref(); });

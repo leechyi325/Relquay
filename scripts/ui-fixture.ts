@@ -13,5 +13,9 @@ f.studio.codex.register('usage-codex-fixture', path.join(f.temp, 'project'), { t
 f.catalog.set('usage-claude-fixture', { sessionId: 'usage-claude-fixture', provider: 'claude', projectPath: path.join(f.temp, 'project'), sessionTitle: '统计示例 Claude' });
 f.studio.usage.set('usage-codex-fixture', codexTokens({ total: { inputTokens: 1000, outputTokens: 250, totalTokens: 1250 } }));
 f.studio.usage.set('usage-claude-fixture', claudeTokens({ used: 8500, total: 200000 }));
+// 用量统计的示例记录：最近几天、两个代理。
+const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString();
+await fs.mkdir(path.join(f.claudeDirectory, 'projects/demo'), { recursive: true });
+await fs.writeFile(path.join(f.claudeDirectory, 'projects/demo/history.jsonl'), [0, 1, 2, 4, 5].map((ago, index) => JSON.stringify({ type: 'assistant', uuid: 'demo' + ago, timestamp: day(ago), message: { id: 'demo' + ago, model: 'claude-demo', usage: { input_tokens: 4000 * (index + 1), output_tokens: 9000 * (6 - index), cache_read_input_tokens: 800000 * (index + 2), cache_creation_input_tokens: 60000 } } })).join('\n'));
 console.log('UI fixture ready');
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, async () => { await f.close(); process.exit(0); });
