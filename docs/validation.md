@@ -8,7 +8,15 @@
 - 账本对本机真实记录（约 540MB）的结果，与独立脚本统计的三个 Claude 模型调用次数、输入、输出、缓存读取、缓存写入逐项一致；首次扫描 2.8 秒，无变化时 47 毫秒。
 - 对两个真实 Claude 会话（85MB、19MB）读取上下文：约 1 秒返回，记录文件内容与修改时间未变，没有新增会话文件。Codex 线程读取正常。
 - 浏览器模拟 393px 浅色与 320px 深色检查上下文页、命令面板、用量页，无横向溢出和页面错误。`test:ui` 通过快速命令与用量统计部分，之后停在既有的过时断言，见路线图。
-- 发布时未部署到运行实例；APK 由 CI 构建；未做真机验证。
+- 提交 `6d58252`，标签 `v0.4.12`（versionCode 19）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/47252819513)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
+
+2026-12-04 部署到运行实例：
+- 服务包 `relquay-server-0.4.12.tar.gz`（SHA-256 `e79eb7c273b178aa285d92859c07ca7ca821af4222b7cd735931e4f58e12040d`），依赖与 `upstream` 相对运行副本无变化，只替换源码、文档和网页资源。
+- 先在备用端口 3099 用临时状态目录试运行：健康检查返回 0.4.12，状态、用量、单价和上下文接口未登录返回 401，账本生成正常。
+- 升级前确认任务队列、排队消息、Codex 会话全部空闲；只重启网关 `relquay-studio`，`relquay-cloudcli` 进程号未变。静态资源先放新资源再换 `index.html`，保留旧资源和 `downloads`。
+- 部署后本机与公网 `/api/health` 均为 0.4.12，未登录访问新接口返回 401，公网首页指向新构建，启动日志无报错；`state/token-ledger.jsonl` 已生成（约 4991 条，权限 600）。
+- 升级前备份在 `~/relquay/backup-20261204-0239-pre-0.4.12`（`dist`、`server`、`shared`、`src`、`scripts`、`docs`、`public`、`package.json`、`package-lock.json`、`README.md`），回滚时恢复并重启网关。
+- 未验证：没有读取登录凭据，登录后的用量页、单价保存和上下文明细未在线上实测；真机与新 APK 覆盖安装待确认。
 
 ## 0.4.11 Skill 快速命令（Claude / Codex）与磁盘监测 · 2026-12-01
 
