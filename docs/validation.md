@@ -7,6 +7,7 @@
 - 问题：0.4.13 装到手机后，顶栏和对话页标题栏压在系统状态栏下。原因是 Android 15 起（本项目 `targetSdk 36`）应用强制画到状态栏下面，Capacitor 8 在 WebView 140 以上把安全区交给网页的 `env(safe-area-inset-top)`；旧样式在顶栏上让出了这段距离，0.4.13 的新样式把顶栏内边距清零，对话页在手机上又隐藏了顶栏。
 - 修复（`src/ui.css`）：顶栏高度与上内边距加上 `env(safe-area-inset-top)`；屏宽 899px 以下的对话标题栏自己让出同样距离（900px 以上显示顶栏，不重复）。登录页、全屏终端、文件预览原本已处理，未改。
 - 验证：Chromium 用 `Emulation.setSafeAreaInsetsOverride` 模拟 32px 状态栏，首页品牌标志上沿在 40px、对话返回按钮在约 40px，截图核对。`test:ui` 已改为全程模拟 32px 状态栏，并断言首页与对话标题都在状态栏之下。
+- 提交 `fd17505`，标签 `v0.4.14`（versionCode 21）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/47266749183)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
 - 同时修正 `test:ui` 的一处时序：选中快速命令后输入框下一帧才聚焦，测试改为等待聚焦（此前偶发失败）。`npm test` 102/102，`test:ui` 连续 3 次通过（56 张截图、无页面错误）。
 
 2026-12-04 部署到运行实例（同时上线 0.4.13 的界面）：
