@@ -26,6 +26,8 @@ try {
   // 安卓 15 起应用画到状态栏下面：模拟 32px 状态栏，内容必须让开。
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 32 } });
+  // 真实的 Claude 目录有九个模型，夹具只有两个；补齐后才能看出 Opus 会不会被挤到看不见的地方。
+  await page.route('**/api/agents/claude/models', async route => { const response = await route.fetch(), data = await response.json(); data.models.push(...['Best', 'Fable', 'Sonnet', 'Sonnet 1M', 'Opus', 'Opus 1M', 'Haiku', 'Opus Plan'].map(name => ({ id: name.toLowerCase().replace(/ /g, '-'), name, description: name + ' fixture', efforts: [], isDefault: false }))); await route.fulfill({ response, json: data }); });
   await page.goto(base);
   await page.getByRole('form', { name: '登录' }).waitFor();
   const shot = async name => { await page.screenshot({ path: `artifacts/${name}.png`, fullPage: true, animations: 'disabled' }); screenshots.push(name); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: horizontal overflow`); };
@@ -312,6 +314,10 @@ try {
   await page.getByRole('group', { name: '选择模型', exact: true }).getByRole('button', { name: /Claude Test/ }).click();
   await page.getByRole('button', { name: '高', exact: true }).click();
   await shot('chat-model-effort');
+  // 真实目录有九个模型；列表不能再自带一个矮滚动框把 Opus 藏在下面，整张面板一起滚动。
+  assert.equal(await page.getByRole('group', { name: '选择模型', exact: true }).evaluate(node => node.scrollHeight - node.clientHeight), 0, 'the model list scrolls with the sheet, not in a nested box');
+  await page.getByRole('group', { name: '选择模型', exact: true }).getByRole('button', { name: /Opus Plan/ }).scrollIntoViewIfNeeded();
+  await shot('chat-model-list-end');
   await page.getByRole('dialog', { name: '模型与思考程度' }).getByRole('button', { name: '关闭', exact: true }).click();
   // 快速命令：Claude Code 实时报告的 Skill 按来源分组，搜索后点一下填入输入框，而不是让人记语法。
   const composerBox = page.getByLabel('给 AI 的消息');

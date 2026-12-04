@@ -89,6 +89,10 @@ function Workspace({ profile, profiles, target, clearTarget, manageServers, save
         if (document.querySelector('.viewer .icon-button')) (document.querySelector('.viewer .icon-button') as HTMLButtonElement).click();
         else if (document.querySelector('.sheet header .icon-button')) (Array.from(document.querySelectorAll<HTMLButtonElement>('.sheet header .icon-button')).at(-1))?.click();
         else if (document.querySelector('.terminal-page.is-fullscreen')) document.querySelector<HTMLButtonElement>('[aria-label="退出终端全屏"]')?.click();
+        else if (tab === 'files' && document.querySelectorAll('.files-page .breadcrumbs button').length > 1) {
+          // 文件页先逐级回到上一层文件夹，到顶后再回首页。
+          const crumbs = document.querySelectorAll<HTMLButtonElement>('.files-page .breadcrumbs button'); crumbs[crumbs.length - 2].click();
+        }
         else if (current) setCurrent(undefined);
         else if (tab !== 'work') setTab('work');
         else void NativeApp.minimizeApp();
