@@ -7,6 +7,7 @@
 - 问题一：对话页"模型与思考程度"面板只看到默认、Best available、Fable、Sonnet。服务器（cloudcli 1.37.8）其实返回九个模型；旧样式 `.model-choices>div{max-height:36dvh;overflow:auto}` 把列表关进约三分之一屏高的内层滚动框，又套在本身可滚动的面板里，Opus、Opus 1M、Haiku、Opus Plan 藏在下面。修复：去掉内层高度限制（`src/workspace.css`），列表随面板整体滚动。
 - 问题二：文件页用全面屏手势返回直接回首页。修复（`src/App.tsx` 的 Android 返回键处理）：文件页有面包屑时点倒数第二级，即逐级回上一层文件夹；多文件夹模块在根目录时回到文件夹列表；到顶后才回首页。
 - 验证：`test:ui` 把夹具的模型目录补到十项，断言列表没有内层滚动（旧样式下有 300px 被截住，测试失败；修复后通过），并截图滚到 Opus Plan。`npm test` 102/102，`test:ui` 连续通过（57 张截图、无页面错误）。返回手势只在原生 App 触发，浏览器测不到。
+- 提交 `c4b7f99`，标签 `v0.4.15`（versionCode 22）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/47270070492)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
 - 未部署到运行实例（改动只在网页界面，服务器接口无变化）。
 - 未验证：真机上的返回手势与模型列表滚动、新 APK 覆盖安装。
 
