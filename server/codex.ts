@@ -124,7 +124,10 @@ export class CodexBridge {
     for (const [id, p] of this.approvals) if (p.sessionId === session.id) { this.approvals.delete(id); this.emit(session, { kind: 'permission_cancelled', requestId: id }); }
     this.emit(session, { kind: 'complete', success }); this.persist();
   }
+  /** 启用第三方供应商时由外部给出模型目录。 */
+  override?: () => Promise<AgentModel[] | undefined>;
   async models(): Promise<AgentModel[]> {
+    const custom = await this.override?.(); if (custom) return custom;
     if (this.modelCache && this.modelCache.expires > Date.now()) return this.modelCache.data;
     await this.start();
     const data: AgentModel[] = []; let cursor: string | undefined;

@@ -2,6 +2,12 @@
 
 [返回首页](../README.md) · [架构合同](architecture.md) · [部署维护](deployment.md)
 
+## 0.4.17 供应商按代理分开 · 2026-12-07
+
+- 改动：`server/providers.ts` 按 claude / codex 各存一份（旧版数据自动归入 claude）；Codex 用文本编辑只改受管的两段并保留注释；入口移入各代理设置的“供应商”标签页；模型面板“确定”改为实色并置于不透明底栏。
+- 验证：`tests/providers.test.ts` 9 项，新增：切 Claude Code 时 Codex 文件不变、切 Codex 时 Claude Code 配置不变、切回官方登录后 Codex 文件逐字还原、已有 Codex 自定义 provider 收编且官方登录真正关闭、Codex 测试走 `/v1/responses` 且固定 Bearer；`npm test` 111/111，`test:ui` 通过（59 张截图、无页面错误）。
+- 未验证：运行中的 Codex 是否下一轮就读取新的 config.toml、真实供应商接口、真机界面（底栏下方露出内容疑为整页截图伪影）。
+
 ## 0.4.16 模型确认、会话记忆与 API 供应商 · 2026-12-07
 
 - 改动：模型面板加“确定”（关闭即放弃）；模型与思考程度按会话存服务器；设置新增 API 供应商（`server/providers.ts`，`/api/providers*`），切换只改 Claude Code `settings.json` 的 `env` 中七个受管键，其余保留；获取模型、测试连接、余额均支持自定义接口。

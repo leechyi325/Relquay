@@ -24,6 +24,8 @@ export const providerFormSchema = z.object({
   mainModel: modelName, opusModel: modelName, sonnetModel: modelName, haikuModel: modelName,
   modelsApi: providerEndpointSchema.optional(), testApi: providerEndpointSchema.optional(), balanceApi: providerEndpointSchema.optional()
 });
+export const agentSchema = z.enum(['claude', 'codex']);
+export type ProviderAgent = z.infer<typeof agentSchema>;
 export type ProviderForm = z.infer<typeof providerFormSchema>;
 export type ProviderView = ProviderForm & { id: string; active: boolean; hasKey: boolean; keyHint: string };
 export type ProviderTestResult = { ok: boolean; ms: number; message: string };

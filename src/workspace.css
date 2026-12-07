@@ -93,4 +93,4 @@
 .provider-tools{display:flex;gap:8px;margin:0 0 12px}.provider-tools>button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;margin:0;padding:0 10px;font-size:14px}
 .provider-result{margin:0 0 12px;font-size:13px}.provider-result.ok{color:var(--ok,#4f7a4a)}.provider-result.bad{color:var(--danger)}
 .model-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;margin:0 0 12px;overflow:auto}.model-chips>button{min-height:32px;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);font-size:12px}.model-chips>button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
-.sheet .primary.full:last-child,.sticky-action{position:sticky;bottom:0}
+.sheet-footer{position:sticky;bottom:0;z-index:1;margin:8px calc(-1 * var(--gutter,0px)) 0;padding:10px var(--gutter,0px) calc(8px + env(safe-area-inset-bottom));background:inherit}.sheet-footer>.primary{margin:0}

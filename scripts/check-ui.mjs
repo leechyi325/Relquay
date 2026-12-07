@@ -117,10 +117,11 @@ try {
   await page.getByRole('dialog', { name: 'Codex 设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
   // API 供应商：添加、保存后出现在列表并可切换；官方登录始终在最上面。
   await page.getByRole('button', { name: '工作台设置', exact: true }).first().click();
-  await page.getByRole('button', { name: 'API 供应商', exact: true }).click();
-  const providerSheet = page.getByRole('dialog', { name: 'API 供应商', exact: true });
+  await page.getByRole('button', { name: 'Claude Code 设置', exact: true }).click();
+  const providerSheet = page.getByRole('dialog', { name: 'Claude Code 设置', exact: true });
+  await providerSheet.getByRole('button', { name: '供应商', exact: true }).click();
   await providerSheet.getByRole('button', { name: '添加供应商', exact: true }).click();
-  const providerForm = page.getByRole('dialog', { name: '添加供应商', exact: true });
+  const providerForm = page.getByRole('dialog', { name: '添加Claude Code 供应商', exact: true });
   await providerForm.getByLabel('名称', { exact: true }).fill('测试中转');
   await providerForm.getByLabel('接口地址', { exact: true }).fill('http://127.0.0.1:9/');
   await providerForm.getByLabel('API Key', { exact: true }).fill('sk-ui-test');
@@ -134,11 +135,10 @@ try {
   await providerSheet.getByRole('button', { name: /官方登录/ }).click();
   await providerSheet.locator('.row.selected', { hasText: '官方登录' }).waitFor();
   await providerSheet.getByRole('button', { name: '编辑 测试中转', exact: true }).click();
-  await page.getByRole('dialog', { name: '编辑供应商', exact: true }).getByRole('button', { name: '删除供应商', exact: true }).click();
+  await page.getByRole('dialog', { name: '编辑Claude Code 供应商', exact: true }).getByRole('button', { name: '删除供应商', exact: true }).click();
   await page.getByRole('button', { name: '确认删除', exact: true }).click();
-  await providerSheet.getByRole('button', { name: '添加供应商', exact: true }).waitFor();
+  await page.getByRole('dialog', { name: '编辑Claude Code 供应商', exact: true }).waitFor({ state: 'detached' });
   await providerSheet.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('button', { name: '工作台设置', exact: true }).first().click();
   await page.getByRole('button', { name: 'Claude Code 设置', exact: true }).click();
   await page.getByRole('button', { name: '自定义 API', exact: true }).click();

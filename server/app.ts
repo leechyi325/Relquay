@@ -26,6 +26,7 @@ import { Extensions } from './extensions.ts';
 import { providerSchema, extensionName, mcpWriteSchema, skillWriteSchema, pluginIdSchema, docKindSchema, docWriteSchema } from '../shared/extensions.ts';
 import { AgentConfigs } from './agent-config.ts';
 import { Providers } from './providers.ts';
+import { agentSchema } from '../shared/providers.ts';
 import { Jobs } from './jobs.ts';
 import { CodexBridge } from './codex.ts';
 import { appVersion } from '../shared/config.ts';
@@ -118,8 +119,9 @@ export function createStudio(config: Config) {
   app.use(express.json({ limit: '3mb' }));
   type SendOptions = { permissionMode: 'default' | 'acceptEdits' | 'bypassPermissions'; model?: string; effort?: string; attachments?: unknown[] };
   // 启用了第三方供应商时，模型目录用供应商自己的模型；否则用 Claude Code 官方目录。
+  codex.override = async () => { const current = await providers.current('codex'), ids = current ? [...new Set([current.mainModel, ...current.models].filter(Boolean))] : []; return ids.length ? ids.map(id => ({ id, name: id, description: id === current?.mainModel ? '默认' : undefined, efforts: [] as string[], images: false })) : undefined; };
   async function claudeCatalog(token: string) {
-    const current = await providers.current(), ids = current ? [...new Set([current.mainModel, ...current.models].filter(Boolean))] : [];
+    const current = await providers.current('claude'), ids = current ? [...new Set([current.mainModel, ...current.models].filter(Boolean))] : [];
     if (current && ids.length) return ids.map(id => ({ id, name: id, description: id === current.mainModel ? '默认' : undefined, efforts: [] as string[], images: true }));
     return cloudModels((await cloud('/providers/claude/models', token)).data, await claudeAliases(config.claudeCommand));
   }
@@ -301,14 +303,15 @@ export function createStudio(config: Config) {
     const provider = providerSchema.parse(req.params.provider);
     res.json(await extensions.exclusive(provider, () => agentConfigs.write(provider, body.content, body.revision)));
   }));
-  app.get('/api/providers', asyncRoute(async (_req, res) => { res.set('Cache-Control', 'no-store'); res.json(await providers.list()); }));
-  app.post('/api/providers', asyncRoute(async (req, res) => { res.json(await providers.upsert(undefined, req.body)); }));
-  app.put('/api/providers/:id', asyncRoute(async (req, res) => { res.json(await providers.upsert(String(req.params.id), req.body)); }));
-  app.delete('/api/providers/:id', asyncRoute(async (req, res) => { await providers.remove(String(req.params.id)); res.json({ ok: true }); }));
-  app.post('/api/providers/activate', asyncRoute(async (req, res) => { const body = z.object({ id: z.string().nullable() }).parse(req.body); await providers.activate(body.id); res.json(await providers.list()); }));
-  app.post('/api/providers/models', asyncRoute(async (req, res) => { res.json(await providers.fetchModels(z.string().optional().parse(req.body?.id), req.body?.form)); }));
-  app.post('/api/providers/test', asyncRoute(async (req, res) => { res.json(await providers.test(z.string().optional().parse(req.body?.id), req.body?.form)); }));
-  app.post('/api/providers/balance', asyncRoute(async (req, res) => { res.json(await providers.balance(z.string().optional().parse(req.body?.id), req.body?.form)); }));
+  const agentOf = (req: express.Request) => agentSchema.parse(req.params.agent);
+  app.get('/api/agents/:agent/providers', asyncRoute(async (req, res) => { res.set('Cache-Control', 'no-store'); res.json(await providers.list(agentOf(req))); }));
+  app.post('/api/agents/:agent/providers', asyncRoute(async (req, res) => { res.json(await providers.upsert(agentOf(req), undefined, req.body)); }));
+  app.put('/api/agents/:agent/providers/:id', asyncRoute(async (req, res) => { res.json(await providers.upsert(agentOf(req), String(req.params.id), req.body)); }));
+  app.delete('/api/agents/:agent/providers/:id', asyncRoute(async (req, res) => { await providers.remove(agentOf(req), String(req.params.id)); res.json({ ok: true }); }));
+  app.post('/api/agents/:agent/provider-actions/activate', asyncRoute(async (req, res) => { const body = z.object({ id: z.string().nullable() }).parse(req.body), agent = agentOf(req); await providers.activate(agent, body.id); res.json(await providers.list(agent)); }));
+  app.post('/api/agents/:agent/provider-actions/models', asyncRoute(async (req, res) => { res.json(await providers.fetchModels(agentOf(req), z.string().optional().parse(req.body?.id), req.body?.form)); }));
+  app.post('/api/agents/:agent/provider-actions/test', asyncRoute(async (req, res) => { res.json(await providers.test(agentOf(req), z.string().optional().parse(req.body?.id), req.body?.form)); }));
+  app.post('/api/agents/:agent/provider-actions/balance', asyncRoute(async (req, res) => { res.json(await providers.balance(agentOf(req), z.string().optional().parse(req.body?.id), req.body?.form)); }));
   app.get('/api/conversations/:id/prefs', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(prefs[String(req.params.id)] ?? null); });
   app.put('/api/conversations/:id/prefs', asyncRoute(async (req, res) => { const body = z.object({ model: z.string().max(200), effort: z.string().max(40) }).parse(req.body); prefs[String(req.params.id)] = body; savePrefs(); res.json(body); }));
   app.get('/api/agents/:provider/models', asyncRoute(async (req, res) => {
