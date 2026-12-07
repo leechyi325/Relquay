@@ -2,13 +2,19 @@
 
 [返回首页](../README.md) · [架构合同](architecture.md) · [部署维护](deployment.md)
 
+## 0.4.16 模型确认、会话记忆与 API 供应商 · 2026-12-07
+
+- 改动：模型面板加“确定”（关闭即放弃）；模型与思考程度按会话存服务器；设置新增 API 供应商（`server/providers.ts`，`/api/providers*`），切换只改 Claude Code `settings.json` 的 `env` 中七个受管键，其余保留；获取模型、测试连接、余额均支持自定义接口。
+- 验证：`tests/providers.test.ts` 6 项（受管键写入与官方登录还原、编辑保留密钥、已有自定义接口收编、默认与自定义的模型/测试/余额、会话偏好）；`npm test` 108/108，`test:ui` 通过（59 张截图、无页面错误，覆盖“关闭放弃、确定生效”和供应商添加/切换/删除）。
+- 未验证：真实供应商接口（只用模拟返回）、Claude Code 每轮读取 `settings.json` 的实际生效、真机界面。
+
 ## 0.4.15 完整模型列表与文件页逐级返回 · 2026-12-04
 
 - 问题一：对话页"模型与思考程度"面板只看到默认、Best available、Fable、Sonnet。服务器（cloudcli 1.37.8）其实返回九个模型；旧样式 `.model-choices>div{max-height:36dvh;overflow:auto}` 把列表关进约三分之一屏高的内层滚动框，又套在本身可滚动的面板里，Opus、Opus 1M、Haiku、Opus Plan 藏在下面。修复：去掉内层高度限制（`src/workspace.css`），列表随面板整体滚动。
 - 问题二：文件页用全面屏手势返回直接回首页。修复（`src/App.tsx` 的 Android 返回键处理）：文件页有面包屑时点倒数第二级，即逐级回上一层文件夹；多文件夹模块在根目录时回到文件夹列表；到顶后才回首页。
 - 验证：`test:ui` 把夹具的模型目录补到十项，断言列表没有内层滚动（旧样式下有 300px 被截住，测试失败；修复后通过），并截图滚到 Opus Plan。`npm test` 102/102，`test:ui` 连续通过（57 张截图、无页面错误）。返回手势只在原生 App 触发，浏览器测不到。
 - 提交 `c4b7f99`，标签 `v0.4.15`（versionCode 22）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/47270070492)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
-- 未部署到运行实例（改动只在网页界面，服务器接口无变化）。
+- 2026-12-04 部署到运行实例：服务包 `relquay-server-0.4.15.tar.gz`（SHA-256 `0dfcab466398472a89f922bd5d6e52b97fa587883b320c4bc696a4ebb81d2be3`）。`server`、`shared`、依赖与 `upstream` 相对运行副本无变化。备用端口 3099 试运行与升级前空闲检查通过；只重启 `relquay-studio`，`relquay-cloudcli` 进程号未变；本机与公网 `/api/health` 为 0.4.15，未登录 401，公网首页引用的样式已是修复后的模型列表规则。备份在 `~/relquay/backup-20261204-0747-pre-0.4.15`。
 - 未验证：真机上的返回手势与模型列表滚动、新 APK 覆盖安装。
 
 ## 0.4.14 状态栏避让 · 2026-12-04

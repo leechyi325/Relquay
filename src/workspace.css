@@ -87,3 +87,10 @@
 .disk-warning{display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;padding:11px 13px;border:1px solid #ecd2b4;border-radius:12px;background:#fbefdc;color:#8a5a22;font-size:12px;line-height:1.6}.disk-warning.critical{border-color:#e9c7b9;background:#f9e9de;color:#a7573e}
 .disk-warning>svg{flex:none;margin-top:2px}.disk-warning>span{flex:1;min-width:0;overflow-wrap:anywhere}.disk-warning button{flex:none;min-height:30px;padding:0 4px;font-size:12px;font-weight:600;text-decoration:underline}
 .stats-row .stat-disk.warn strong{color:#b45e3c}
+.provider-list{margin-bottom:12px}.provider-row{display:flex;align-items:center;gap:2px;padding-right:6px}.provider-row>.row{flex:1;min-width:0}.provider-list .row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.endpoint{margin:0 0 12px;border:1px solid var(--line);border-radius:var(--r-field);background:var(--paper)}.endpoint>summary{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 12px;font-size:14px;color:var(--ink);cursor:pointer;list-style:none}.endpoint>summary::-webkit-details-marker{display:none}.endpoint[open]>summary svg{transform:rotate(90deg)}.endpoint>:not(summary){margin-left:12px;margin-right:12px}.endpoint>.segmented{margin-bottom:12px}.endpoint>:last-child{margin-bottom:12px}
+.field-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.provider-tools{display:flex;gap:8px;margin:0 0 12px}.provider-tools>button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;margin:0;padding:0 10px;font-size:14px}
+.provider-result{margin:0 0 12px;font-size:13px}.provider-result.ok{color:var(--ok,#4f7a4a)}.provider-result.bad{color:var(--danger)}
+.model-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;margin:0 0 12px;overflow:auto}.model-chips>button{min-height:32px;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);font-size:12px}.model-chips>button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.sheet .primary.full:last-child,.sticky-action{position:sticky;bottom:0}

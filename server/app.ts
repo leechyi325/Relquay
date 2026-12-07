@@ -25,6 +25,7 @@ import { Files, HttpError, streamFile } from './files.ts';
 import { Extensions } from './extensions.ts';
 import { providerSchema, extensionName, mcpWriteSchema, skillWriteSchema, pluginIdSchema, docKindSchema, docWriteSchema } from '../shared/extensions.ts';
 import { AgentConfigs } from './agent-config.ts';
+import { Providers } from './providers.ts';
 import { Jobs } from './jobs.ts';
 import { CodexBridge } from './codex.ts';
 import { appVersion } from '../shared/config.ts';
@@ -54,6 +55,10 @@ export function createStudio(config: Config) {
   const quotaRefresh = new QuotaRefresher(config.state, () => claudeQuota.read(), claudeSender(config.claudeCommand));
   quotaRefresh.start();
   const modules = new FileModules(config.base, config.state, config.allowedDirectories);
+  const providers = new Providers(config.state, agentConfigs);
+  const prefsFile = path.join(config.state, 'session-prefs.json');
+  const prefs: Record<string, { model: string; effort: string }> = (() => { try { return z.record(z.string(), z.object({ model: z.string(), effort: z.string() })).parse(JSON.parse(readFileSync(prefsFile, 'utf8'))); } catch { return {}; } })();
+  const savePrefs = () => { writeFileSync(prefsFile + '.tmp', JSON.stringify(prefs), { mode: 0o600 }); renameSync(prefsFile + '.tmp', prefsFile); };
   const extensions = config.extensions ?? new Extensions(config.state, agentConfigs, input => modules.directory(input));
   // 与 CloudCLI 用同一个 Agent SDK 和同一个 claude 可执行文件，列表就是真实会话里能用的命令。
   const sdkEntry = fileURLToPath(new URL('../upstream/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs', import.meta.url)), claudeExecutable = () => locate(config.claudeCommand ?? 'claude');
@@ -112,10 +117,16 @@ export function createStudio(config: Config) {
   });
   app.use(express.json({ limit: '3mb' }));
   type SendOptions = { permissionMode: 'default' | 'acceptEdits' | 'bypassPermissions'; model?: string; effort?: string; attachments?: unknown[] };
+  // 启用了第三方供应商时，模型目录用供应商自己的模型；否则用 Claude Code 官方目录。
+  async function claudeCatalog(token: string) {
+    const current = await providers.current(), ids = current ? [...new Set([current.mainModel, ...current.models].filter(Boolean))] : [];
+    if (current && ids.length) return ids.map(id => ({ id, name: id, description: id === current.mainModel ? '默认' : undefined, efforts: [] as string[], images: true }));
+    return cloudModels((await cloud('/providers/claude/models', token)).data, await claudeAliases(config.claudeCommand));
+  }
   async function prepareClaude(sessionId: string, content: string, options: SendOptions, resolved: ResolvedAttachment[], token: string) {
     const session = await cloud('/providers/sessions/' + sessionId, token);
     if (session.data.provider !== 'claude') throw new HttpError(400, '该会话类型暂不支持，请在终端继续');
-    const models = cloudModels((await cloud('/providers/claude/models', token)).data, await claudeAliases(config.claudeCommand));
+    const models = await claudeCatalog(token);
     const selected = validateModel(models, options.model, options.effort);
     const images = await attachments.claudeImages(resolved);
     notices.begin(sessionId); observer.begin(sessionId);
@@ -290,9 +301,19 @@ export function createStudio(config: Config) {
     const provider = providerSchema.parse(req.params.provider);
     res.json(await extensions.exclusive(provider, () => agentConfigs.write(provider, body.content, body.revision)));
   }));
+  app.get('/api/providers', asyncRoute(async (_req, res) => { res.set('Cache-Control', 'no-store'); res.json(await providers.list()); }));
+  app.post('/api/providers', asyncRoute(async (req, res) => { res.json(await providers.upsert(undefined, req.body)); }));
+  app.put('/api/providers/:id', asyncRoute(async (req, res) => { res.json(await providers.upsert(String(req.params.id), req.body)); }));
+  app.delete('/api/providers/:id', asyncRoute(async (req, res) => { await providers.remove(String(req.params.id)); res.json({ ok: true }); }));
+  app.post('/api/providers/activate', asyncRoute(async (req, res) => { const body = z.object({ id: z.string().nullable() }).parse(req.body); await providers.activate(body.id); res.json(await providers.list()); }));
+  app.post('/api/providers/models', asyncRoute(async (req, res) => { res.json(await providers.fetchModels(z.string().optional().parse(req.body?.id), req.body?.form)); }));
+  app.post('/api/providers/test', asyncRoute(async (req, res) => { res.json(await providers.test(z.string().optional().parse(req.body?.id), req.body?.form)); }));
+  app.post('/api/providers/balance', asyncRoute(async (req, res) => { res.json(await providers.balance(z.string().optional().parse(req.body?.id), req.body?.form)); }));
+  app.get('/api/conversations/:id/prefs', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(prefs[String(req.params.id)] ?? null); });
+  app.put('/api/conversations/:id/prefs', asyncRoute(async (req, res) => { const body = z.object({ model: z.string().max(200), effort: z.string().max(40) }).parse(req.body); prefs[String(req.params.id)] = body; savePrefs(); res.json(body); }));
   app.get('/api/agents/:provider/models', asyncRoute(async (req, res) => {
     const provider = z.enum(['claude', 'codex']).parse(req.params.provider);
-    res.json({ models: provider === 'codex' ? await codex.models() : cloudModels((await cloud('/providers/claude/models', res.locals.session.cloudToken)).data, await claudeAliases(config.claudeCommand)) });
+    res.json({ models: provider === 'codex' ? await codex.models() : await claudeCatalog(res.locals.session.cloudToken) });
   }));
   app.post('/api/conversations', asyncRoute(async (req, res) => {
     const body = conversationCreateSchema.parse(req.body), token = res.locals.session.cloudToken;
@@ -368,6 +389,7 @@ export function createStudio(config: Config) {
   }));
   app.delete('/api/conversations/:id', asyncRoute(async (req, res) => {
     const id = codex.resolveId(conversationId.parse(req.params.id)), token = res.locals.session.cloudToken;
+    if (prefs[id]) { delete prefs[id]; savePrefs(); }
     const nativeId = codex.sessions.get(id)?.threadId;
     if (codex.sessions.get(id)?.processing) throw new HttpError(409, '会话正在运行，请先停止后再删除');
     const running = await cloud('/providers/sessions/running', token);

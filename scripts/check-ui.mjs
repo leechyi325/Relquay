@@ -115,6 +115,30 @@ try {
   await page.getByRole('button', { name: '保存配置', exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector('.config-path') && !document.querySelector('.config-path span'));
   await page.getByRole('dialog', { name: 'Codex 设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
+  // API 供应商：添加、保存后出现在列表并可切换；官方登录始终在最上面。
+  await page.getByRole('button', { name: '工作台设置', exact: true }).first().click();
+  await page.getByRole('button', { name: 'API 供应商', exact: true }).click();
+  const providerSheet = page.getByRole('dialog', { name: 'API 供应商', exact: true });
+  await providerSheet.getByRole('button', { name: '添加供应商', exact: true }).click();
+  const providerForm = page.getByRole('dialog', { name: '添加供应商', exact: true });
+  await providerForm.getByLabel('名称', { exact: true }).fill('测试中转');
+  await providerForm.getByLabel('接口地址', { exact: true }).fill('http://127.0.0.1:9/');
+  await providerForm.getByLabel('API Key', { exact: true }).fill('sk-ui-test');
+  await providerForm.getByRole('button', { name: '测试连接', exact: true }).click();
+  await providerForm.getByRole('status').waitFor();
+  await shot('provider-form');
+  await providerForm.getByRole('button', { name: '保存', exact: true }).click();
+  await providerSheet.getByRole('button', { name: /测试中转/ }).first().click();
+  await providerSheet.locator('.row.selected', { hasText: '测试中转' }).waitFor();
+  await shot('provider-list');
+  await providerSheet.getByRole('button', { name: /官方登录/ }).click();
+  await providerSheet.locator('.row.selected', { hasText: '官方登录' }).waitFor();
+  await providerSheet.getByRole('button', { name: '编辑 测试中转', exact: true }).click();
+  await page.getByRole('dialog', { name: '编辑供应商', exact: true }).getByRole('button', { name: '删除供应商', exact: true }).click();
+  await page.getByRole('button', { name: '确认删除', exact: true }).click();
+  await providerSheet.getByRole('button', { name: '添加供应商', exact: true }).waitFor();
+  await providerSheet.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('button', { name: '工作台设置', exact: true }).first().click();
   await page.getByRole('button', { name: 'Claude Code 设置', exact: true }).click();
   await page.getByRole('button', { name: '自定义 API', exact: true }).click();
@@ -318,7 +342,14 @@ try {
   assert.equal(await page.getByRole('group', { name: '选择模型', exact: true }).evaluate(node => node.scrollHeight - node.clientHeight), 0, 'the model list scrolls with the sheet, not in a nested box');
   await page.getByRole('group', { name: '选择模型', exact: true }).getByRole('button', { name: /Opus Plan/ }).scrollIntoViewIfNeeded();
   await shot('chat-model-list-end');
+  // 选择只在按“确定”后生效；直接关闭则放弃。
   await page.getByRole('dialog', { name: '模型与思考程度' }).getByRole('button', { name: '关闭', exact: true }).click();
+  assert.match(await page.getByRole('button', { name: '模型与思考设置' }).innerText(), /默认模型/, 'closing the sheet discards an unconfirmed choice');
+  await page.getByRole('button', { name: '模型与思考设置' }).click();
+  await page.getByRole('group', { name: '选择模型', exact: true }).getByRole('button', { name: /Claude Test/ }).click();
+  await page.getByRole('button', { name: '高', exact: true }).click();
+  await page.getByRole('dialog', { name: '模型与思考程度' }).getByRole('button', { name: '确定', exact: true }).click();
+  assert.match(await page.getByRole('button', { name: '模型与思考设置' }).innerText(), /Claude Test · 高/);
   // 快速命令：Claude Code 实时报告的 Skill 按来源分组，搜索后点一下填入输入框，而不是让人记语法。
   const composerBox = page.getByLabel('给 AI 的消息');
   await composerBox.fill('');

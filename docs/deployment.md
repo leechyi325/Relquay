@@ -1,6 +1,6 @@
 # 自托管部署与维护
 
-适用版本：**0.4.15 / Android versionCode 22**。[返回首页](../README.md) · [使用指南](user-guide.md) · [验证记录](validation.md)
+适用版本：**0.4.16 / Android versionCode 23**。[返回首页](../README.md) · [使用指南](user-guide.md) · [验证记录](validation.md)
 
 0.4.6 产品名改为 Relquay · 云渡。已有安装保留原目录、服务名、状态与环境变量值；无需重装服务器或清除 App 数据。新安装示例使用 `relquay` 目录，新构建 APK/服务端包使用同名前缀。GitHub 仓库现为 `leechyi325/Relquay`；已有本地 clone 可更新 origin，实例路径不随仓库名自动迁移。
 
@@ -199,12 +199,13 @@ VITE_STUDIO_ORIGIN=https://workspace.example.com:28443 npm run android:build
 
 脚本执行构建、Capacitor 同步和 `assembleDebug`，输出 `artifacts/relquay-<版本>-debug.apk`，并验证签名和 SHA-256。`VITE_STUDIO_ORIGIN` 仅设置新安装的初始入口，已保存的服务器优先。APK 和生成的 Android assets 不提交 Git。
 
-0.4.15 使用 versionCode 22，包名继续为 `xyz.leechyi.compileverse`。升级需同包名同签名以保留 Keystore、服务器列表和提醒状态；备份签名材料并验证覆盖安装。当前交付是 debug APK，正式签名与商店发布另行配置。
+0.4.16 使用 versionCode 23，包名继续为 `xyz.leechyi.compileverse`。升级需同包名同签名以保留 Keystore、服务器列表和提醒状态；备份签名材料并验证覆盖安装。当前交付是 debug APK，正式签名与商店发布另行配置。
 
 **CI 签名。** GitHub Actions 构建（`v*` 标签或手动运行）从仓库 Secrets 读取固定密钥：`RELQUAY_KEYSTORE_B64`（密钥库文件的 base64，用 `base64 -w0` 生成，不要手工复制）和 `RELQUAY_KEYSTORE_PASSWORD`；密钥别名为 `relquay`，可用 `RELQUAY_KEY_ALIAS` 覆盖。`android/app/build.gradle` 仅在设置了环境变量 `RELQUAY_KEYSTORE` 时用它签 debug 包，否则回退到本机默认 debug 签名。密钥库不进 Git，需单独备份（当前保存在构建服务器 `~/.relquay-signing/`）；丢失后新包无法覆盖安装。0.4.7 之前的包用的是各次构建的临时签名，所以升级到 0.4.7 需先卸载一次。通知采用用户主动开启的 `specialUse` 前台服务，商店分发仍需按相应审核要求申报。
 
 ## 升级后的重点复核
 
+- 0.4.16：先部署服务包再装 APK。切一次 API 供应商，发一条消息确认走了新接口，再切回官方登录；模型面板需按“确定”才生效，重新打开对话应保持所选模型。
 - 0.4.15：模型列表不再有内层滚动框（Opus、Opus Plan 可见）；文件页返回手势逐级回到上一层文件夹。只改网页界面，装新 APK 后在手机上确认。
 - 0.4.14：修复 Android 15 起顶栏、对话标题栏与状态栏重叠（`env(safe-area-inset-top)`），只改网页界面；装新 APK 后在主页和对话页确认标题不压在状态栏下。
 - 0.4.13：只改网页界面，服务端接口与 0.4.12 相同；样式依赖 CSS `@layer`，WebView/浏览器需 Chromium 99 以上。
