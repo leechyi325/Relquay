@@ -6,6 +6,8 @@
 
 - 改动：模型面板加“确定”（关闭即放弃）；模型与思考程度按会话存服务器；设置新增 API 供应商（`server/providers.ts`，`/api/providers*`），切换只改 Claude Code `settings.json` 的 `env` 中七个受管键，其余保留；获取模型、测试连接、余额均支持自定义接口。
 - 验证：`tests/providers.test.ts` 6 项（受管键写入与官方登录还原、编辑保留密钥、已有自定义接口收编、默认与自定义的模型/测试/余额、会话偏好）；`npm test` 108/108，`test:ui` 通过（59 张截图、无页面错误，覆盖“关闭放弃、确定生效”和供应商添加/切换/删除）。
+- 提交 `09b4345`，标签 `v0.4.16`（versionCode 23）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/47838248872)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
+- 2026-12-07 部署到运行实例：服务包 `relquay-server-0.4.16.tar.gz`（SHA-256 `0c1283a7642b4f1cafecdd80ff7fad7aab6aa792d5df5df17fd77091eeb6ef66`）。备用端口 3099 试运行（健康 0.4.16、未登录 401）与升级前空闲检查通过；只重启 `relquay-studio`，`relquay-cloudcli`（PID 1686476）未动；本机与公网健康均为 0.4.16，未登录访问 `/api/providers` 返回 401，公网脚本含“API 供应商”。备份 `~/relquay/backup-20261207-1408-pre-0.4.16`。
 - 未验证：真实供应商接口（只用模拟返回）、Claude Code 每轮读取 `settings.json` 的实际生效、真机界面。
 
 ## 0.4.15 完整模型列表与文件页逐级返回 · 2026-12-04
