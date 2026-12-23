@@ -7,6 +7,8 @@
 - 改动：`modelWindow` / `withWindow`（`shared/context.ts`）统一决定窗口；读取上下文时传入会话所选模型，缓存随模型与供应商窗口失效；供应商新增 `windows`；新增 `/api/agents/:provider/model-windows`；聊天页底部安全区只留一次；`.sheet-footer` 抵消面板内边距。
 - 实测（Claude Code 2.1.354，只读、不调用模型）：Opus 5.6 / 5.5（含 `[1m]`）、Sonnet 5.6、Haiku 5.5、Fable 5.2 为 1,000,000，Haiku 4.5 为 200,000；不认识的模型默认报 1,000,000，设置 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 后按设置值，对官方模型无效。
 - 验证：`npm test` 116/116；`test:ui` 通过（59 张截图、无页面错误），新增输入框与 24px 手势条的距离、底部按钮下方无内容、窗口标签右对齐。
+- 提交 `2166c80`，标签 `v0.4.18`（versionCode 25）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/51306050453)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
+- 2026-12-23 部署到运行实例：服务包 `relquay-server-0.4.18.tar.gz`（SHA-256 `ce2a836d7cd9238603b6f94ed9de2ef2aa9019e5ab13bb5adff8e6121ef93dbf`）。依赖无变化；备用端口 3099 试运行与升级前空闲检查通过；只重启 `relquay-studio`，`relquay-cloudcli`（PID 1686476）未动；本机与公网健康均为 0.4.18，未登录访问窗口接口返回 401。备份 `~/relquay/backup-20261223-1010-pre-0.4.18`。
 - 未验证：真实第三方供应商接口返回的窗口字段、真机界面。
 
 ## 0.4.17 供应商按代理分开 · 2026-12-07
