@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AgentConfigs } from '../server/agent-config.ts';
-import { Providers, modelIds, pick } from '../server/providers.ts';
+import { Providers, codexConfig, modelIds, modelWindows, pick } from '../server/providers.ts';
 
 async function setup(responses: (url: string, init: RequestInit) => unknown = () => ({})) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'providers-')), claude = path.join(dir, 'claude'), state = path.join(dir, 'state');
@@ -67,11 +67,11 @@ test('fetching models, testing and balance, default and custom', async () => {
     if (url.endsWith('/bad')) return { status: 401, body: { error: { message: 'invalid key' } } };
     throw new Error('unexpected ' + url + init.method);
   });
-  assert.deepEqual(await providers.fetchModels('claude', undefined, form), { models: ['m1', 'm2'] });
+  assert.deepEqual(await providers.fetchModels('claude', undefined, form), { models: ['m1', 'm2'], windows: {} });
   assert.equal(calls[0].url, 'https://api.example.com/v1/models'); assert.equal((calls[0].init.headers as Record<string, string>).Authorization, 'Bearer sk-secret-1234');
   const tested = await providers.test('claude', undefined, form); assert.equal(tested.ok, true);
   const last = calls.at(-1)!; assert.equal(last.url, 'https://api.example.com/v1/messages'); assert.equal(JSON.parse(String(last.init.body)).model, 'glm-4.6');
-  assert.deepEqual(await providers.fetchModels('claude', undefined, { ...form, modelsApi: { url: '/custom/models', extract: 'result.list' } }), { models: ['c1'] });
+  assert.deepEqual(await providers.fetchModels('claude', undefined, { ...form, modelsApi: { url: '/custom/models', extract: 'result.list' } }), { models: ['c1'], windows: {} });
   assert.equal((await providers.balance('claude', undefined, { ...form, balanceApi: { url: 'https://billing.example/me', extract: 'data.balance', unit: '¥' } })).balance, '¥12.3457');
   const bad = await providers.test('claude', undefined, { ...form, testApi: { url: '/bad' } }); assert.equal(bad.ok, false); assert.match(bad.message, /401.*invalid key/);
   await assert.rejects(providers.balance('claude', undefined, form), /余额接口/);
@@ -125,4 +125,25 @@ test('Codex connectivity test uses the responses endpoint with a bearer token', 
   const result = await providers.test('codex', undefined, { ...form, authHeader: 'x-api-key' });
   assert.equal(result.ok, true); assert.equal(calls[0].url, 'https://api.example.com/v1/responses');
   assert.equal((calls[0].init.headers as Record<string, string>).Authorization, 'Bearer sk-secret-1234');
+});
+
+test('context windows are read from model lists and applied to both agents', async () => {
+  assert.deepEqual(modelWindows({ data: [{ id: 'a', context_length: 131072 }, { id: 'b', max_model_len: '32768' }, { id: 'c' }, { id: 'd', top_provider: { context_length: 200000 } }, 'e'] }), { a: 131072, b: 32768, d: 200000 });
+  const { providers, settings, codexText } = await setup();
+  const claude = await providers.upsert('claude', undefined, { ...form, models: ['glm-air'], windows: { 'glm-4.6': 200000, 'glm-air': 128000, stale: 64000 } });
+  assert.deepEqual(claude.windows, { 'glm-4.6': 200000, 'glm-air': 128000 });
+  await providers.activate('claude', claude.id); assert.equal((await settings()).env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, '200000');
+  await providers.activate('claude', null); assert.deepEqual((await settings()).env, { KEEP: '1' });
+  const codex = await providers.upsert('codex', undefined, { ...form, mainModel: 'step-5', windows: { 'step-5': 128000 } }), original = await codexText();
+  await providers.activate('codex', codex.id); assert.match(await codexText(), /^model_context_window = 128000$/m);
+  await providers.activate('codex', null); assert.equal(await codexText(), original);
+});
+
+test('an existing Codex context window is set aside while a provider with its own window is active', () => {
+  const text = 'model = "gpt-5"\nmodel_context_window = 400000\n\n[tui]\nscreen = true\n';
+  const item = { ...form, id: 'x', authHeader: 'bearer' as const, opusModel: '', sonnetModel: '', haikuModel: '', mainModel: 'step-5', windows: { 'step-5': 128000 } };
+  const on = codexConfig(text, item);
+  assert.equal(on.match(/^model_context_window/gm)?.length, 1); assert.match(on, /^# relquay-off: model_context_window = 400000$/m);
+  assert.equal(codexConfig(on), text);
+  assert.match(codexConfig(text, { ...item, windows: {} }), /^model_context_window = 400000$/m);
 });

@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronRight, CloudDownload, LoaderCircle, Pencil, Plus, ShieldCheck, Trash2, Wallet, Zap } from 'lucide-react';
 import { api, post } from './api';
 import { Sheet } from './Files';
+import { parseWindow, windowText } from '../shared/context';
 import type { ProviderAgent, ProviderEndpoint, ProviderForm, ProviderTestResult, ProviderView } from '../shared/providers';
 
 type List = { active: string | null; items: ProviderView[] };
 type Draft = ProviderForm & { id?: string; apiKey: string; keyHint: string };
-const blank: Draft = { name: '', baseUrl: '', authHeader: 'bearer', models: [], mainModel: '', opusModel: '', sonnetModel: '', haikuModel: '', apiKey: '', keyHint: '' };
+const blank: Draft = { name: '', baseUrl: '', authHeader: 'bearer', models: [], windows: {}, mainModel: '', opusModel: '', sonnetModel: '', haikuModel: '', apiKey: '', keyHint: '' };
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 const agentName: Record<ProviderAgent, string> = { claude: 'Claude Code', codex: 'Codex' };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -61,13 +62,17 @@ function ProviderForm({ agent, draft: initial, close, saved, toast }: { agent: P
   const body = () => { const { id: _id, keyHint: _hint, ...form } = draft; return form; };
   const call = async (name: string, work: () => Promise<void>) => { setBusy(name); setError(''); try { await work(); } catch(e) { setError(message(e)); } finally { setBusy(''); } };
   const target = { id: draft.id, form: body() };
-  const fetchModels = () => call('models', async () => { const value = await post<{ models: string[] }>(actions + '/models', target); update({ models: value.models, mainModel: draft.mainModel || value.models[0] || '' }); setResult({ ok: true, text: `读取到 ${value.models.length} 个模型` }); });
+  const fetchModels = () => call('models', async () => { const value = await post<{ models: string[]; windows: Record<string, number> }>(actions + '/models', target), mainModel = draft.mainModel || value.models[0] || '', windows = { ...value.windows, ...draft.windows }; update({ models: value.models, windows, mainModel }); setSize(windowText(windows[mainModel])); setResult({ ok: true, text: `读取到 ${value.models.length} 个模型` }); });
   const test = () => call('test', async () => { const value = await post<ProviderTestResult>(actions + '/test', target); setResult({ ok: value.ok, text: value.message + (value.ms ? ` · ${value.ms} ms` : '') }); });
   const balance = () => call('balance', async () => { const value = await post<{ balance: string }>(actions + '/balance', target); setResult({ ok: true, text: '余额 ' + value.balance }); });
   const save = () => call('save', async () => { await api(draft.id ? base + '/' + draft.id : base, { method: draft.id ? 'PUT' : 'POST', body: JSON.stringify(body()) }); toast('已保存'); saved(); });
   const remove = () => call('delete', async () => { await api(base + '/' + draft.id, { method: 'DELETE' }); toast('已删除'); saved(); });
-  const ready = !!draft.name.trim() && !!draft.baseUrl.trim();
-  const mapField = (label: string, field: 'mainModel' | 'opusModel' | 'sonnetModel' | 'haikuModel') => <label className="field">{label}<input value={draft[field]} list="provider-models" onChange={e => update({ [field]: e.target.value } as Partial<Draft>)} autoCapitalize="off" spellCheck={false}/></label>;
+  // 窗口大小跟着主模型走：换主模型时显示那个模型已知的值。
+  const [size, setSize] = useState(windowText(initial.windows[initial.mainModel])), badSize = !!size.trim() && !parseWindow(size);
+  const chooseMain = (mainModel: string) => { update({ mainModel }); setSize(windowText(draft.windows[mainModel])); };
+  const changeSize = (text: string) => { setSize(text); const { [draft.mainModel]: _old, ...windows } = draft.windows, value = parseWindow(text); update({ windows: value ? { ...windows, [draft.mainModel]: value } : windows }); };
+  const ready = !!draft.name.trim() && !!draft.baseUrl.trim() && !badSize;
+  const mapField = (label: string, field: 'opusModel' | 'sonnetModel' | 'haikuModel') => <label className="field">{label}<input value={draft[field]} list="provider-models" onChange={e => update({ [field]: e.target.value } as Partial<Draft>)} autoCapitalize="off" spellCheck={false}/></label>;
   return <Sheet title={(draft.id ? '编辑' : '添加') + agentName[agent] + ' 供应商'} close={close}>
     {error && <div className="error-banner" role="alert">{error}</div>}
     <label className="field">名称<input aria-label="名称" value={draft.name} onChange={e => update({ name: e.target.value })}/></label>
@@ -75,10 +80,10 @@ function ProviderForm({ agent, draft: initial, close, saved, toast }: { agent: P
     <label className="field">API Key<input aria-label="API Key" type="password" value={draft.apiKey} placeholder={draft.keyHint || ''} onChange={e => update({ apiKey: e.target.value })} autoComplete="off" autoCapitalize="off" spellCheck={false}/></label>
     {agent === 'claude' && <div className="segmented" role="group" aria-label="认证方式">{([['bearer', 'Bearer'], ['x-api-key', 'x-api-key']] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={draft.authHeader === id} onClick={() => update({ authHeader: id })}>{label}</button>)}</div>}
     <datalist id="provider-models">{draft.models.map(id => <option key={id} value={id}/>)}</datalist>
-    {mapField('主模型', 'mainModel')}
+    <div className="field-pair model-window"><label className="field">主模型<input value={draft.mainModel} list="provider-models" onChange={e => chooseMain(e.target.value)} autoCapitalize="off" spellCheck={false}/></label><label className="field">上下文窗口<input value={size} placeholder="如 128K" disabled={!draft.mainModel} aria-invalid={badSize} onChange={e => changeSize(e.target.value)} autoCapitalize="off" spellCheck={false}/></label></div>
     <div className="provider-tools"><button className="secondary" disabled={!!busy || !draft.baseUrl} onClick={() => void fetchModels()}>{busy === 'models' ? <LoaderCircle size={16} className="spin"/> : <CloudDownload size={16}/>}获取模型</button><button className="secondary" disabled={!!busy || !draft.baseUrl} onClick={() => void test()}>{busy === 'test' ? <LoaderCircle size={16} className="spin"/> : <Zap size={16}/>}测试连接</button>{draft.balanceApi?.url && <button className="secondary" disabled={!!busy} onClick={() => void balance()}>{busy === 'balance' ? <LoaderCircle size={16} className="spin"/> : <Wallet size={16}/>}余额</button>}</div>
     {result && <p className={'provider-result ' + (result.ok ? 'ok' : 'bad')} role="status">{result.text}</p>}
-    {!!draft.models.length && <div className="model-chips" role="group" aria-label="可用模型">{draft.models.slice(0, 60).map(id => <button type="button" key={id} aria-pressed={draft.mainModel === id} onClick={() => update({ mainModel: id })}>{id}</button>)}</div>}
+    {!!draft.models.length && <div className="model-chips" role="group" aria-label="可用模型">{draft.models.slice(0, 60).map(id => <button type="button" key={id} aria-pressed={draft.mainModel === id} onClick={() => chooseMain(id)}>{id}</button>)}</div>}
     {agent === 'claude' && <details className="endpoint"><summary>模型映射<ChevronRight size={15}/></summary>{mapField('Opus 对应', 'opusModel')}{mapField('Sonnet 对应', 'sonnetModel')}{mapField('Haiku 对应', 'haikuModel')}</details>}
     <EndpointFields label="自定义模型接口" kind="models" value={draft.modelsApi} onChange={value => update({ modelsApi: value })}/>
     <EndpointFields label="自定义测试接口" kind="test" value={draft.testApi} onChange={value => update({ testApi: value })}/>

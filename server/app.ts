@@ -19,7 +19,8 @@ import { ClaudeCommands, sdkCommandLoader } from './claude-commands.ts';
 import { classifyCodexSkills } from '../shared/commands.ts';
 import { diskVolumes } from './disks.ts';
 import { TokenLedger, claudeHome, codexHome } from './token-ledger.ts';
-import { ClaudeContext, sdkContextLoader, codexThreadContext, claudeTranscript } from './context.ts';
+import { ClaudeContext, ModelWindows, sdkContextLoader, sdkWindowLoader, codexModelWindows, codexThreadContext, codexWindow, claudeTranscript, lastClaudeModel, type ContextModel } from './context.ts';
+import { isNativeModel, modelWindow } from '../shared/context.ts';
 import { aggregate, pricingSchema, statsRanges } from '../shared/token-stats.ts';
 import { Files, HttpError, streamFile } from './files.ts';
 import { Extensions } from './extensions.ts';
@@ -45,7 +46,7 @@ import type { ResolvedAttachment } from './attachments.ts';
 import type { ChatEvent } from '../shared/protocol.ts';
 
 const exec = promisify(execFile);
-type Config = { claudeCommand?: string; base: string; state: string; cloud: string; dist: string; origin: string; filebrowser?: string; envFile?: string; allowedDirectories?: string[]; cloudAssets?: string; clientOrigins?: string[]; codexCommand?: string; codexArgs?: string[]; claudeQuota?: ClaudeQuota; agentConfigs?: AgentConfigs; extensions?: Extensions; transcripts?: TranscriptPath; claudeCommands?: ClaudeCommands; claudeContext?: ClaudeContext; claudeHome?: string; codexHome?: string };
+type Config = { claudeCommand?: string; base: string; state: string; cloud: string; dist: string; origin: string; filebrowser?: string; envFile?: string; allowedDirectories?: string[]; cloudAssets?: string; clientOrigins?: string[]; codexCommand?: string; codexArgs?: string[]; claudeQuota?: ClaudeQuota; agentConfigs?: AgentConfigs; extensions?: Extensions; transcripts?: TranscriptPath; claudeCommands?: ClaudeCommands; claudeContext?: ClaudeContext; claudeWindows?: ModelWindows; claudeHome?: string; codexHome?: string };
 type LoginSession = { token: string; cloudToken: string; username: string; expires: number };
 const readBearer = (req: Request) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
 const readCookie = (req: Request) => /(?:^|;\s*)studio=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
@@ -65,7 +66,8 @@ export function createStudio(config: Config) {
   const sdkEntry = fileURLToPath(new URL('../upstream/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs', import.meta.url)), claudeExecutable = () => locate(config.claudeCommand ?? 'claude');
   const claudeCommands = config.claudeCommands ?? new ClaudeCommands(sdkCommandLoader(sdkEntry, claudeExecutable));
   const claudeContexts = config.claudeContext ?? new ClaudeContext(sdkContextLoader(sdkEntry, claudeExecutable));
-  const claudeProjects = path.join(config.claudeHome ?? claudeHome(), 'projects'), codexRoots = ['sessions', 'archived_sessions'].map(name => path.join(config.codexHome ?? codexHome(), name));
+  const claudeWindows = config.claudeWindows ?? new ModelWindows(sdkWindowLoader(sdkEntry, claudeExecutable));
+  const claudeProjects = path.join(config.claudeHome ?? claudeHome(), 'projects'), codexDirectory = config.codexHome ?? codexHome(), codexRoots = ['sessions', 'archived_sessions'].map(name => path.join(codexDirectory, name));
   const ledger = new TokenLedger(config.state, claudeProjects, codexRoots);
   const transcripts = config.transcripts ?? cloudTranscripts();
   const claudeFile = (id: string) => claudeTranscript(id, transcripts, claudeProjects);
@@ -124,6 +126,13 @@ export function createStudio(config: Config) {
     const current = await providers.current('claude'), ids = current ? [...new Set([current.mainModel, ...current.models].filter(Boolean))] : [];
     if (current && ids.length) return ids.map(id => ({ id, name: id, description: id === current.mainModel ? '默认' : undefined, efforts: [] as string[], images: true }));
     return cloudModels((await cloud('/providers/claude/models', token)).data, await claudeAliases(config.claudeCommand));
+  }
+  /** 上下文按会话将要使用的模型计算：在 App 里选过、且当前供应商仍提供的模型；否则沿用会话记录里的。 */
+  async function contextModel(agent: 'claude' | 'codex', ...ids: string[]): Promise<ContextModel> {
+    const current = await providers.current(agent), offered = current ? [current.mainModel, ...current.models].filter(Boolean) : [];
+    const chosen = ids.map(id => prefs[id]?.model).find(Boolean);
+    const usable = chosen && (offered.length ? offered.includes(chosen) : isNativeModel(agent, chosen) || (agent === 'claude' && /^(default|best|opusplan|fable|opus|sonnet|haiku)\b/.test(chosen)));
+    return { ...(usable ? { model: chosen } : {}), windows: current?.windows ?? {} };
   }
   async function prepareClaude(sessionId: string, content: string, options: SendOptions, resolved: ResolvedAttachment[], token: string) {
     const session = await cloud('/providers/sessions/' + sessionId, token);
@@ -259,8 +268,8 @@ export function createStudio(config: Config) {
     res.set('Cache-Control', 'no-store');
     let snapshot = usage.forSession(id, value => codex.resolveId(value));
     if (snapshot?.provider === 'claude') {
-      const file = await claudeFile(id), window = file ? claudeContexts.window(file) : undefined;
-      if (window) snapshot = { ...snapshot, contextWindow: window };
+      const file = await claudeFile(id), known = file ? claudeContexts.window(file) : undefined;
+      snapshot = { ...snapshot, contextWindow: known ? known.window : modelWindow('claude', file ? await lastClaudeModel(file) : undefined, snapshot.contextWindow, (await providers.current('claude'))?.windows) };
     }
     const cumulative = snapshot?.provider === 'claude' || (!snapshot && !codex.has(id)) ? await claudeTotals(id).catch(() => null) : null;
     res.json({ snapshot, cumulative, reason: snapshot || cumulative ? undefined : '首轮返回用量后显示；尚未报告的数据不会估算' });
@@ -318,6 +327,13 @@ export function createStudio(config: Config) {
     const provider = z.enum(['claude', 'codex']).parse(req.params.provider);
     res.json({ models: provider === 'codex' ? await codex.models() : await claudeCatalog(res.locals.session.cloudToken) });
   }));
+  // 单独一个接口：首次询问约需一两秒，不拖慢模型列表。
+  app.get('/api/agents/:provider/model-windows', asyncRoute(async (req, res) => {
+    const provider = agentSchema.parse(req.params.provider), current = await providers.current(provider);
+    res.set('Cache-Control', 'no-store');
+    if (current?.mainModel || current?.models.length) { res.json({ windows: current.windows }); return; }
+    try { res.json({ windows: provider === 'codex' ? await codexModelWindows(codexDirectory) : await claudeWindows.read(config.base, (await claudeCatalog(res.locals.session.cloudToken)).map(item => item.id)) }); } catch { res.json({ windows: {} }); }
+  }));
   app.post('/api/conversations', asyncRoute(async (req, res) => {
     const body = conversationCreateSchema.parse(req.body), token = res.locals.session.cloudToken;
     const loc = { ...body.cwd };
@@ -362,22 +378,24 @@ export function createStudio(config: Config) {
   app.get('/api/conversations/:id/context', asyncRoute(async (req, res) => {
     const info = await conversation(String(req.params.id), res.locals.session.cloudToken);
     res.set('Cache-Control', 'no-store');
-    if (info.provider === 'codex') { res.json({ breakdown: await codexThreadContext(codexRoots, codex.sessions.get(info.sessionId)?.threadId ?? info.sessionId) }); return; }
+    const use = await contextModel(info.provider, String(req.params.id), info.sessionId);
+    if (info.provider === 'codex') { const found = await codexThreadContext(codexRoots, codex.sessions.get(info.sessionId)?.threadId ?? info.sessionId); res.json({ breakdown: found && await codexWindow(found, use, codexDirectory) }); return; }
     const file = await claudeFile(info.sessionId);
-    res.json({ breakdown: file ? await claudeContexts.read(file, info.projectPath && existsSync(info.projectPath) ? info.projectPath : config.base) : null });
+    res.json({ breakdown: file ? await claudeContexts.read(file, info.projectPath && existsSync(info.projectPath) ? info.projectPath : config.base, use) : null });
   }));
-  // 标题栏标签只要总量与窗口；每个会话最多为问窗口大小启动一次代理进程。
+  // 标题栏标签只要总量与窗口；每个会话只在首次和换模型后为问窗口大小启动一次代理进程。
   app.get('/api/conversations/:id/context/summary', asyncRoute(async (req, res) => {
     const info = await conversation(String(req.params.id), res.locals.session.cloudToken);
     res.set('Cache-Control', 'no-store');
     try {
+      const use = await contextModel(info.provider, String(req.params.id), info.sessionId);
       if (info.provider === 'codex') {
-        const found = await codexThreadContext(codexRoots, codex.sessions.get(info.sessionId)?.threadId ?? info.sessionId);
+        const thread = await codexThreadContext(codexRoots, codex.sessions.get(info.sessionId)?.threadId ?? info.sessionId), found = thread && await codexWindow(thread, use, codexDirectory);
         res.json({ used: found?.used, window: found?.window }); return;
       }
       const file = await claudeFile(info.sessionId);
       if (!file) { res.json({}); return; }
-      res.json(await claudeContexts.summary(file, info.projectPath && existsSync(info.projectPath) ? info.projectPath : config.base, async () => claudeTokens((await cloud('/providers/sessions/' + info.sessionId + '/token-usage', res.locals.session.cloudToken)).data).contextTokens || undefined));
+      res.json(await claudeContexts.summary(file, info.projectPath && existsSync(info.projectPath) ? info.projectPath : config.base, async () => claudeTokens((await cloud('/providers/sessions/' + info.sessionId + '/token-usage', res.locals.session.cloudToken)).data).contextTokens || undefined, use));
     } catch { res.json({}); }
   }));
   app.put('/api/conversations/:id', asyncRoute(async (req, res) => {

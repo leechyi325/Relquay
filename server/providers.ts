@@ -12,7 +12,7 @@ type Stored = ProviderForm & { id: string; apiKey: string };
 type Store = { active: string | null; items: Stored[] };
 type All = Record<ProviderAgent, Store>;
 // 这几项由供应商切换接管；settings.json 里 env 的其它条目原样保留。
-export const managedEnv = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL'];
+export const managedEnv = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_MAX_CONTEXT_TOKENS'];
 
 /** "data.0.balance" / "data[0].balance" 形式的路径取值 */
 export function pick(value: unknown, route: string): unknown {
@@ -24,15 +24,28 @@ export function pick(value: unknown, route: string): unknown {
 }
 export function fill(text: string, values: Record<string, string>) { return text.replace(/\{(key|base|model)\}/g, (_all, name: string) => values[name] ?? ''); }
 const trimBase = (url: string) => url.replace(/\/+$/, '');
-export function modelIds(payload: unknown, endpoint?: ProviderEndpoint): string[] {
+function modelRows(payload: unknown, endpoint?: ProviderEndpoint): unknown[] {
   const rows = endpoint?.extract ? pick(payload, endpoint.extract) : Array.isArray(payload) ? payload : pick(payload, 'data') ?? pick(payload, 'models');
-  if (!Array.isArray(rows)) return [];
-  const field = endpoint?.field || 'id';
+  return Array.isArray(rows) ? rows : [];
+}
+export function modelIds(payload: unknown, endpoint?: ProviderEndpoint): string[] {
+  const rows = modelRows(payload, endpoint), field = endpoint?.field || 'id';
   return [...new Set(rows.map(row => typeof row === 'string' ? row : pick(row, field) ?? pick(row, 'name')).filter((id): id is string => typeof id === 'string' && !!id))];
+}
+// 各家 /models 对窗口大小的叫法不同；读不到就留空，由用户填写。
+const windowFields = ['context_length', 'context_window', 'max_input_tokens', 'max_model_len', 'max_context_length', 'context_size', 'inputTokenLimit', 'top_provider.context_length', 'limit.context', 'limits.max_context_window_tokens', 'model_info.max_input_tokens'];
+export function modelWindows(payload: unknown, endpoint?: ProviderEndpoint): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of modelRows(payload, endpoint)) {
+    const id = typeof row === 'string' ? undefined : pick(row, endpoint?.field || 'id') ?? pick(row, 'name'); if (typeof id !== 'string' || !id) continue;
+    const size = windowFields.map(field => Number(pick(row, field))).find(value => Number.isInteger(value) && value >= 1000 && value <= 100_000_000);
+    if (size) out[id] = size;
+  }
+  return out;
 }
 export function view(item: Stored, active: boolean): ProviderView {
   const { apiKey, ...rest } = item;
-  return { ...rest, active, hasKey: !!apiKey, keyHint: apiKey ? '••••' + apiKey.slice(-4) : '' };
+  return { ...rest, windows: rest.windows ?? {}, active, hasKey: !!apiKey, keyHint: apiKey ? '••••' + apiKey.slice(-4) : '' };
 }
 
 
@@ -40,6 +53,7 @@ export function view(item: Stored, active: boolean): ProviderView {
 const topBegin = '# relquay:begin', topEnd = '# relquay:end', tableBegin = '# relquay:table:begin', tableEnd = '# relquay:table:end', off = '# relquay-off: ';
 const block = (text: string, begin: string, end: string, lead = '') => text.replace(new RegExp(`${lead}${begin}[\\s\\S]*?${end}\\n?`, 'g'), '');
 export function codexConfig(text: string, item?: Stored, discard = false) {
+  const window = item?.windows?.[item.mainModel], managed = window ? /^(model_provider|model|model_context_window)\s*=/ : /^(model_provider|model)\s*=/;
   let out = block(block(text, topBegin, topEnd), tableBegin, tableEnd, '\\n?');
   const lines = out.split('\n'); let inTop = true;
   out = lines.map(line => {
@@ -50,11 +64,11 @@ export function codexConfig(text: string, item?: Stored, discard = false) {
   if (item) { const top = out.split('\n'); inTop = true;
   out = top.map(line => {
     if (/^\s*\[/.test(line)) inTop = false;
-    return inTop && /^(model_provider|model)\s*=/.test(line) ? (discard ? undefined : off + line) : line;
+    return inTop && managed.test(line) ? (discard ? undefined : off + line) : line;
   }).filter(line => line !== undefined).join('\n'); }
   if (!item) { parse(out); return out; }
   const q = (value: string) => JSON.stringify(value);
-  const head = [topBegin, `model_provider = ${q('relquay')}`, ...(item.mainModel ? [`model = ${q(item.mainModel)}`] : []), topEnd, ''].join('\n');
+  const head = [topBegin, `model_provider = ${q('relquay')}`, ...(item.mainModel ? [`model = ${q(item.mainModel)}`] : []), ...(window ? [`model_context_window = ${window}`] : []), topEnd, ''].join('\n');
   const table = [tableBegin, '[model_providers.relquay]', `name = ${q(item.name)}`, `base_url = ${q(trimBase(item.baseUrl))}`, 'wire_api = "responses"', 'requires_openai_auth = false', ...(item.apiKey ? [`experimental_bearer_token = ${q(item.apiKey)}`] : []), tableEnd, ''].join('\n');
   const result = head + out + (out.endsWith('\n') || !out ? '' : '\n') + (out ? '\n' : '') + table;
   parse(result); return result;
@@ -99,14 +113,14 @@ export class Providers {
       const { value } = await this.settings(), env = (value.env ?? {}) as Record<string, unknown>, base = env.ANTHROPIC_BASE_URL;
       if (typeof base !== 'string' || !base) return store;
       const token = typeof env.ANTHROPIC_AUTH_TOKEN === 'string' ? env.ANTHROPIC_AUTH_TOKEN : typeof env.ANTHROPIC_API_KEY === 'string' ? env.ANTHROPIC_API_KEY : '';
-      const text = (name: string) => typeof env[name] === 'string' ? env[name] as string : '';
-      item = { id: randomUUID(), name: '当前配置', baseUrl: base, apiKey: token, authHeader: typeof env.ANTHROPIC_API_KEY === 'string' && !env.ANTHROPIC_AUTH_TOKEN ? 'x-api-key' : 'bearer', models: [], mainModel: text('ANTHROPIC_MODEL'), opusModel: text('ANTHROPIC_DEFAULT_OPUS_MODEL'), sonnetModel: text('ANTHROPIC_DEFAULT_SONNET_MODEL'), haikuModel: text('ANTHROPIC_DEFAULT_HAIKU_MODEL') };
+      const text = (name: string) => typeof env[name] === 'string' ? env[name] as string : '', main = text('ANTHROPIC_MODEL'), size = Number(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS);
+      item = { id: randomUUID(), name: '当前配置', baseUrl: base, apiKey: token, authHeader: typeof env.ANTHROPIC_API_KEY === 'string' && !env.ANTHROPIC_AUTH_TOKEN ? 'x-api-key' : 'bearer', models: [], windows: main && Number.isInteger(size) && size >= 1000 ? { [main]: size } : {}, mainModel: main, opusModel: text('ANTHROPIC_DEFAULT_OPUS_MODEL'), sonnetModel: text('ANTHROPIC_DEFAULT_SONNET_MODEL'), haikuModel: text('ANTHROPIC_DEFAULT_HAIKU_MODEL') };
     } else {
       let config: Record<string, unknown>;
       try { config = parse((await this.configs.read('codex')).content); } catch { return store; }
       const key = config.model_provider, table = typeof key === 'string' ? (config.model_providers as Record<string, Record<string, unknown>> | undefined)?.[key] : undefined;
       if (!table || typeof table.base_url !== 'string') return store;
-      item = { id: randomUUID(), name: typeof table.name === 'string' && table.name ? table.name : String(key), baseUrl: table.base_url, apiKey: typeof table.experimental_bearer_token === 'string' ? table.experimental_bearer_token : '', authHeader: 'bearer', models: [], mainModel: typeof config.model === 'string' ? config.model : '', opusModel: '', sonnetModel: '', haikuModel: '' };
+      item = { id: randomUUID(), name: typeof table.name === 'string' && table.name ? table.name : String(key), baseUrl: table.base_url, apiKey: typeof table.experimental_bearer_token === 'string' ? table.experimental_bearer_token : '', authHeader: 'bearer', models: [], windows: typeof config.model === 'string' && typeof config.model_context_window === 'number' ? { [config.model]: config.model_context_window } : {}, mainModel: typeof config.model === 'string' ? config.model : '', opusModel: '', sonnetModel: '', haikuModel: '' };
     }
     const next = { active: item.id, items: [item] };
     // Codex 的原有 provider 行改写成受管形式（内容相同），之后切回官方登录才不会又被原行带回去。
@@ -126,7 +140,7 @@ export class Providers {
     return this.exclusive(async () => {
       const store = await this.load(agent), found = id ? store.items.find(item => item.id === id) : undefined;
       if (id && !found) throw new HttpError(404, '供应商不存在');
-      const next: Stored = { ...form, authHeader: agent === 'codex' ? 'bearer' : form.authHeader, models: [...new Set(form.models)], id: found?.id ?? randomUUID(), apiKey: key === undefined || key === '' ? found?.apiKey ?? '' : key.trim() };
+      const next: Stored = { ...form, authHeader: agent === 'codex' ? 'bearer' : form.authHeader, models: [...new Set(form.models)], windows: Object.fromEntries(Object.entries(form.windows).filter(([name]) => [...form.models, form.mainModel, form.opusModel, form.sonnetModel, form.haikuModel].includes(name))), id: found?.id ?? randomUUID(), apiKey: key === undefined || key === '' ? found?.apiKey ?? '' : key.trim() };
       store.items = found ? store.items.map(item => item === found ? next : item) : [...store.items, next];
       await this.save(agent, store);
       if (store.active === next.id) await this.apply(agent, next);
@@ -161,6 +175,8 @@ export class Providers {
       env.ANTHROPIC_BASE_URL = trimBase(item.baseUrl);
       if (item.apiKey) env[item.authHeader === 'x-api-key' ? 'ANTHROPIC_API_KEY' : 'ANTHROPIC_AUTH_TOKEN'] = item.apiKey;
       for (const [name, model] of [['ANTHROPIC_MODEL', item.mainModel], ['ANTHROPIC_DEFAULT_OPUS_MODEL', item.opusModel], ['ANTHROPIC_DEFAULT_SONNET_MODEL', item.sonnetModel], ['ANTHROPIC_DEFAULT_HAIKU_MODEL', item.haikuModel]] as const) if (model) env[name] = model;
+      // 不告诉 Claude Code 的话，它会把不认识的模型当成 1M 窗口，快满时也不会自动压缩。
+      const window = item.windows?.[item.mainModel]; if (window) env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(window);
     }
     const next = { ...value, env }; if (!Object.keys(env).length) delete (next as Record<string, unknown>).env;
     await this.configs.write('claude', JSON.stringify(next, null, 2) + '\n', doc.revision);
@@ -204,7 +220,7 @@ export class Providers {
     if (!result.ok) throw new HttpError(502, Providers.failure(result));
     const models = modelIds(result.json, endpoint);
     if (!models.length) throw new HttpError(502, '接口可以访问，但没有读到模型列表；可在“自定义接口”里指定列表路径');
-    return { models };
+    return { models, windows: modelWindows(result.json, endpoint) };
   }
   async test(agent: ProviderAgent, id: string | undefined, input: unknown): Promise<ProviderTestResult> {
     const item = await this.resolve(agent, id, input), endpoint = item.testApi;

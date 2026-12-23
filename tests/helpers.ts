@@ -10,7 +10,7 @@ import { Extensions } from '../server/extensions.ts';
 import { AgentConfigs } from '../server/agent-config.ts';
 import { createStudio } from '../server/app.ts';
 import { ClaudeCommands } from '../server/claude-commands.ts';
-import { ClaudeContext } from '../server/context.ts';
+import { ClaudeContext, ModelWindows } from '../server/context.ts';
 export async function fixture(port = 0) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'roamdeck-test-'));
   for (const root of ['project', 'inputs', 'outputs', 'logs']) await fs.mkdir(path.join(temp, root));
@@ -104,7 +104,7 @@ export async function fixture(port = 0) {
     { name: 'deploy', description: 'Ship it (project)', argumentHint: '[env]' },
     { name: 'demo:ars-full', description: '(demo) Full pipeline', aliases: ['ars-full'] }
   ]; }, 0);
-  const contextCalls: { cwd: string; sessionId: string }[] = [];
+  const contextCalls: { cwd: string; sessionId: string; model?: string }[] = [];
   const claudeContext = new ClaudeContext(async input => { contextCalls.push(input); return {
     model: 'claude-test', totalTokens: 46000, maxTokens: 200000, categories: [
       { id: 'system_prompt', name: 'System prompt', tokens: 3000, kind: 'used' }, { id: 'system_tools', name: 'System tools', tokens: 12000, kind: 'used' },
@@ -114,7 +114,7 @@ export async function fixture(port = 0) {
   }; });
   const transcripts = new Map<string, string>();
   const claudeDirectory = path.join(temp, 'claude-home'), codexDirectory = path.join(temp, 'codex-home');
-  const studio = createStudio({ claudeContext, claudeHome: claudeDirectory, codexHome: codexDirectory, transcripts: id => transcripts.get(id), claudeCommands, agentConfigs, extensions, codexCommand: process.execPath, codexArgs: [path.resolve('tests/codex-fixture.mjs')], claudeQuota: new ClaudeQuota(path.join(temp, 'no-credentials')), base: temp, state: path.join(temp, 'state'), cloud: `http://127.0.0.1:${address.port}`, dist: path.resolve('dist'), origin: 'http://127.0.0.1:' + port, allowedDirectories: [temp], cloudAssets: path.join(temp, 'cloud-assets'), clientOrigins: ['http://127.0.0.1:3090'] });
+  const studio = createStudio({ claudeWindows: new ModelWindows(async (_cwd, models) => Object.fromEntries(models.map(id => [id, id.includes('haiku') ? 200000 : 1000000]))), claudeContext, claudeHome: claudeDirectory, codexHome: codexDirectory, transcripts: id => transcripts.get(id), claudeCommands, agentConfigs, extensions, codexCommand: process.execPath, codexArgs: [path.resolve('tests/codex-fixture.mjs')], claudeQuota: new ClaudeQuota(path.join(temp, 'no-credentials')), base: temp, state: path.join(temp, 'state'), cloud: `http://127.0.0.1:${address.port}`, dist: path.resolve('dist'), origin: 'http://127.0.0.1:' + port, allowedDirectories: [temp], cloudAssets: path.join(temp, 'cloud-assets'), clientOrigins: ['http://127.0.0.1:3090'] });
   studio.server.listen(port, '127.0.0.1'); await once(studio.server, 'listening');
   const studioPort = (studio.server.address() as { port: number }).port, base = `http://127.0.0.1:${studioPort}`;
   const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'test-owner', password: 'fixture-password' }) });

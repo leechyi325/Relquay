@@ -48,7 +48,7 @@ export function ContextSheet({ sessionId, usage, close }: { sessionId: string; u
     {error && <div className="error-banner" role="alert">{error}<button onClick={() => void load()}>重试</button></div>}
     {!busy && !error && !data && <div className="empty"><p>代理回复后显示</p></div>}
     {data && <>
-      <div className="stats-hero"><strong>{percent === undefined ? compactTokens(data.used) : share(percent)}</strong><span>{compactTokens(data.used)}{data.window ? ' / ' + compactTokens(data.window) : ''}{data.model ? ' · ' + data.model : ''}</span><button className="icon-button" aria-label="重新读取上下文" disabled={busy} onClick={() => void load()}><RefreshCw size={18} className={busy ? 'spin' : ''}/></button></div>
+      <div className="stats-hero"><strong>{percent === undefined ? compactTokens(data.used) : share(percent)}</strong><span>{compactTokens(data.used)}{data.window ? ' / ' + compactTokens(data.window) : ' · 窗口未知'}{data.model ? ' · ' + data.model : ''}</span><button className="icon-button" aria-label="重新读取上下文" disabled={busy} onClick={() => void load()}><RefreshCw size={18} className={busy ? 'spin' : ''}/></button></div>
       <div className="context-bar" role="img" aria-label={contextSegments(data).map(item => `${item.label} ${compactTokens(item.tokens)}`).join('，') + (data.window ? `，窗口共 ${compactTokens(data.window)}` : '')}>
         {contextSegments(data).map(item => <i key={item.slot} className={'series-' + item.slot} style={{ flexBasis: `${item.tokens / total * 100}%` }}/>)}
         <i className="context-free"/>

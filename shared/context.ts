@@ -13,6 +13,30 @@ const labels: Record<string, string> = {
   mcp_instructions: 'MCP 说明', custom_agents: '自定义代理', memory_files: '记忆文件', autocompact_buffer: '自动压缩预留',
   compact_buffer: '压缩预留', free_space: '剩余空间', mcp_tools_deferred: '未载入的 MCP 工具', system_tools_deferred: '未载入的系统工具',
 };
+/** 代理不认识某个模型时套用的默认窗口：看到它只说明"不知道"，不是模型的真实大小。Codex 为 272,000 的 95%。 */
+const assumed = { claude: 1_000_000, codex: 258_400 };
+const native = { claude: /claude/i, codex: /^(gpt|codex|o\d)/i };
+export const isNativeModel = (agent: ContextBreakdown['provider'], model: string) => native[agent].test(model);
+/** 模型的窗口：供应商里填写或读取到的优先，其次是代理报告的；第三方模型只有默认值时返回空，不当成真实窗口。 */
+export function modelWindow(agent: ContextBreakdown['provider'], model: string | undefined, reported: number | undefined, windows: Record<string, number> = {}): number | undefined {
+  if (!model) return reported;
+  return windows[model] ?? windows[model.replace(/\[1m\]$/, '')] ?? (!isNativeModel(agent, model) && reported === assumed[agent] ? undefined : reported);
+}
+/** 换成另一个窗口大小，剩余空间随之重算；窗口未知时去掉依赖窗口的分项。 */
+export function withWindow(data: ContextBreakdown, window: number | undefined): ContextBreakdown {
+  if (data.window === window) return data;
+  const kept = data.categories.filter(item => item.kind !== 'free' && (window || item.kind !== 'buffer'));
+  const buffer = kept.filter(item => item.kind === 'buffer').reduce((sum, item) => sum + item.tokens, 0), free = window ? window - data.used - buffer : 0;
+  return { ...data, window, categories: free > 0 ? [...kept, { id: 'free_space', label: labels.free_space, tokens: free, kind: 'free' }] : kept };
+}
+/** 窗口大小的输入与显示：128k、1M 或完整数字。 */
+export function parseWindow(text: string): number | undefined {
+  const match = /^(\d+(?:\.\d+)?)\s*([km]?)$/i.exec(text.trim().replace(/[,_]/g, '')); if (!match) return undefined;
+  const value = Math.round(Number(match[1]) * ({ k: 1000, m: 1_000_000 }[match[2].toLowerCase()] ?? 1));
+  return value >= 1000 && value <= 100_000_000 ? value : undefined;
+}
+export const windowText = (value?: number) => !value ? '' : value % 1_000_000 === 0 ? value / 1_000_000 + 'M' : value % 1000 === 0 ? value / 1000 + 'K' : String(value);
+
 export const percentOf = (used: number | undefined, window: number | undefined) => used === undefined || !window ? undefined : Math.min(100, used / window * 100);
 
 /** 图上的固定分段：颜色跟着类别走，某一项为零时其他项不换色。细项合并进“其他”，列表里仍逐项列出。 */

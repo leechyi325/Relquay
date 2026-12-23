@@ -2,13 +2,20 @@
 
 [返回首页](../README.md) · [架构合同](architecture.md) · [部署维护](deployment.md)
 
+## 0.4.18 上下文窗口按模型计算 · 2026-12-23
+
+- 改动：`modelWindow` / `withWindow`（`shared/context.ts`）统一决定窗口；读取上下文时传入会话所选模型，缓存随模型与供应商窗口失效；供应商新增 `windows`；新增 `/api/agents/:provider/model-windows`；聊天页底部安全区只留一次；`.sheet-footer` 抵消面板内边距。
+- 实测（Claude Code 2.1.354，只读、不调用模型）：Opus 5.6 / 5.5（含 `[1m]`）、Sonnet 5.6、Haiku 5.5、Fable 5.2 为 1,000,000，Haiku 4.5 为 200,000；不认识的模型默认报 1,000,000，设置 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 后按设置值，对官方模型无效。
+- 验证：`npm test` 116/116；`test:ui` 通过（59 张截图、无页面错误），新增输入框与 24px 手势条的距离、底部按钮下方无内容、窗口标签右对齐。
+- 未验证：真实第三方供应商接口返回的窗口字段、真机界面。
+
 ## 0.4.17 供应商按代理分开 · 2026-12-07
 
 - 改动：`server/providers.ts` 按 claude / codex 各存一份（旧版数据自动归入 claude）；Codex 用文本编辑只改受管的两段并保留注释；入口移入各代理设置的“供应商”标签页；模型面板“确定”改为实色并置于不透明底栏。
 - 验证：`tests/providers.test.ts` 9 项，新增：切 Claude Code 时 Codex 文件不变、切 Codex 时 Claude Code 配置不变、切回官方登录后 Codex 文件逐字还原、已有 Codex 自定义 provider 收编且官方登录真正关闭、Codex 测试走 `/v1/responses` 且固定 Bearer；`npm test` 111/111，`test:ui` 通过（59 张截图、无页面错误）。
 - 提交 `01e7675`，标签 `v0.4.17`（versionCode 24）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/47842375764)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
 - 2026-12-07 部署到运行实例：服务包 `relquay-server-0.4.17.tar.gz`（SHA-256 `aa76caeae9c714dbfed36b9c21c8214d3ed7e6ac54e3c2dfa1286392aff1772b`）。依赖无变化；备用端口 3099 试运行与升级前空闲检查通过；只重启 `relquay-studio`，`relquay-cloudcli`（PID 1686476）未动；本机与公网健康均为 0.4.17，未登录访问供应商接口返回 401。备份 `~/relquay/backup-20261207-1429-pre-0.4.17`。
-- 未验证：运行中的 Codex 是否下一轮就读取新的 config.toml、真实供应商接口、真机界面（底栏下方露出内容疑为整页截图伪影）。
+- 未验证：运行中的 Codex 是否下一轮就读取新的 config.toml、真实供应商接口、真机界面（底栏下方露出内容当时疑为截图伪影，实为缺陷，0.4.18 修复）。
 
 ## 0.4.16 模型确认、会话记忆与 API 供应商 · 2026-12-07
 

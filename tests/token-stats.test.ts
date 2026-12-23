@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fixture } from './helpers.ts';
 import { TokenLedger, claudeRecords, codexRecords } from '../server/token-ledger.ts';
-import { ClaudeContext, codexThreadContext, claudeTranscript } from '../server/context.ts';
+import { ClaudeContext, ModelWindows, codexThreadContext, codexWindow, lastClaudeModel, claudeTranscript } from '../server/context.ts';
 import { aggregate, costOf, hitRate, pricingSchema, totalTokens, type TokenStats, type UsageRecord } from '../shared/token-stats.ts';
-import { claudeContext, contextSegments, slotOf, type ContextBreakdown } from '../shared/context.ts';
+import { claudeContext, contextSegments, modelWindow, parseWindow, slotOf, windowText, withWindow, type ContextBreakdown } from '../shared/context.ts';
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rq-ledger-'));
 const write = (file: string, rows: unknown[]) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, rows.map(row => typeof row === 'string' ? row : JSON.stringify(row)).join('\n') + '\n'); };
@@ -131,4 +131,57 @@ test('usage statistics, prices and context are served to the signed-in owner onl
   assert.equal(stats.totals.output, 10); assert.equal(stats.currency, '¥'); assert.equal(Math.round(stats.totals.cost), 10);
   assert.equal((await f.call('/api/usage/stats?timeZone=Nowhere%2FCity')).status, 400);
   for (const url of ['/api/usage/stats', '/api/usage/prices', `/api/conversations/${created.sessionId}/context`]) assert.equal((await fetch(f.base + url)).status, 401);
+});
+
+test('the context window follows the model, not a fixed 1M default', async () => {
+  assert.equal(modelWindow('claude', 'claude-opus-5-6', 1_000_000), 1_000_000);
+  assert.equal(modelWindow('claude', 'claude-haiku-4-5', 200_000), 200_000);
+  assert.equal(modelWindow('claude', 'glm-4.6', 1_000_000), undefined, 'the assumed window of an unrecognized model is not a fact');
+  assert.equal(modelWindow('claude', 'glm-4.6', 128_000), 128_000, 'an explicitly configured window is');
+  assert.equal(modelWindow('claude', 'glm-4.6[1m]', 1_000_000, { 'glm-4.6': 200_000 }), 200_000);
+  assert.equal(modelWindow('codex', 'step-5', 258_400), undefined); assert.equal(modelWindow('codex', 'gpt-6-luna', 258_400), 258_400);
+  assert.deepEqual(['128k', '1M', '200,000', '0.5m', 'abc', '12'].map(parseWindow), [128000, 1000000, 200000, 500000, undefined, undefined]);
+  assert.deepEqual([128000, 1000000, 131072, undefined].map(windowText), ['128K', '1M', '131072', '']);
+  const data = claudeContext({ model: 'glm', totalTokens: 50000, maxTokens: 1000000, categories: [{ id: 'messages', tokens: 50000 }, { id: 'autocompact_buffer', tokens: 33000 }, { id: 'free_space', tokens: 917000 }] });
+  assert.deepEqual(withWindow(data, 128000).categories.map(item => [item.id, item.tokens]), [['messages', 50000], ['autocompact_buffer', 33000], ['free_space', 45000]]);
+  assert.deepEqual(withWindow(data, undefined).categories.map(item => item.id), ['messages']);
+
+  const root = temp(), file = path.join(root, 'p/s.jsonl');
+  write(file, [claudeLine('m1', '2026-12-01T00:00:00Z', 1, 'claude-opus-5-6'), claudeLine('m2', '2026-12-01T00:00:01Z', 1, '<synthetic>'), { ...claudeLine('m3', '2026-12-01T00:00:02Z', 1, 'claude-side'), isSidechain: true }]);
+  assert.equal(await lastClaudeModel(file), 'claude-opus-5-6');
+  const asked: (string | undefined)[] = [];
+  const reader = new ClaudeContext(async ({ model }) => { asked.push(model); return { model: model ?? 'claude-opus-5-6', totalTokens: 200, maxTokens: model === 'claude-haiku-4-5' ? 200000 : 1000000, categories: [] }; });
+  const latest = async () => 300;
+  assert.equal((await reader.summary(file, root, latest)).window, 1000000);
+  assert.equal((await reader.summary(file, root, latest, { model: 'claude-haiku-4-5' })).window, 200000, 'picking another model asks again');
+  assert.equal((await reader.summary(file, root, latest, { model: 'glm-4.6' })).window, undefined);
+  assert.equal((await reader.summary(file, root, latest, { model: 'glm-4.6', windows: { 'glm-4.6': 128000 } })).window, 128000);
+  await reader.summary(file, root, latest, { model: 'glm-4.6', windows: { 'glm-4.6': 128000 } });
+  assert.deepEqual(asked, [undefined, 'claude-haiku-4-5', 'glm-4.6', 'glm-4.6']);
+
+  fs.writeFileSync(path.join(root, 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-large', context_window: 1000000, effective_context_window_percent: 95 }] }));
+  const thread: ContextBreakdown = { provider: 'codex', model: 'gpt-6-luna', used: 1000, window: 258400, categories: [], updatedAt: '' };
+  assert.equal((await codexWindow(thread, {}, root)).window, 258400);
+  assert.equal((await codexWindow(thread, { model: 'gpt-large' }, root)).window, 950000);
+  assert.equal((await codexWindow({ ...thread, model: 'step-5' }, { windows: { 'step-5': 128000 } }, root)).window, 128000);
+});
+
+test('the context endpoint uses the model saved for the conversation', async t => {
+  const f = await fixture(); t.after(f.close);
+  const { sessionId } = await (await f.call('/api/conversations', { method: 'POST', body: JSON.stringify({ provider: 'claude', projectName: 'demo', cwd: { root: 'project', path: '' } }) })).json() as { sessionId: string };
+  const file = path.join(f.claudeDirectory, 'projects', 'demo', 'picked.jsonl'); write(file, [claudeLine('m1', new Date().toISOString(), 10)]); f.transcripts.set(sessionId, file);
+  const pick = (model: string) => f.call(`/api/conversations/${sessionId}/prefs`, { method: 'PUT', body: JSON.stringify({ model, effort: '' }) });
+  const read = () => f.call(`/api/conversations/${sessionId}/context/summary`);
+  await pick('haiku'); await read(); assert.equal(f.contextCalls.at(-1)?.model, 'haiku');
+  await pick('left-over-model'); await read(); assert.equal(f.contextCalls.at(-1)?.model, undefined, 'a model of an inactive provider is ignored');
+});
+
+test('every model in the picker is labelled with its measured window', async t => {
+  let calls = 0; const windows = new ModelWindows(async (_cwd, models) => { calls++; return calls === 1 ? {} : Object.fromEntries(models.map(id => [id, 200000])); });
+  assert.deepEqual(await windows.read('/', ['opus']), {}); assert.deepEqual(await windows.read('/', ['opus']), { opus: 200000 }, 'an empty answer is not kept');
+  await Promise.all([windows.read('/', ['opus']), windows.read('/', ['opus'])]); assert.equal(calls, 2);
+  const f = await fixture(); t.after(f.close);
+  const { models } = await (await f.call('/api/agents/claude/models')).json() as { models: { id: string }[] };
+  const found = await (await f.call('/api/agents/claude/model-windows')).json() as { windows: Record<string, number> };
+  assert.deepEqual(Object.keys(found.windows).sort(), models.map(item => item.id).sort());
 });

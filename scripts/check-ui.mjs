@@ -125,6 +125,10 @@ try {
   await providerForm.getByLabel('名称', { exact: true }).fill('测试中转');
   await providerForm.getByLabel('接口地址', { exact: true }).fill('http://127.0.0.1:9/');
   await providerForm.getByLabel('API Key', { exact: true }).fill('sk-ui-test');
+  await providerForm.getByLabel('主模型', { exact: true }).fill('glm-4.6');
+  const windowField = providerForm.getByLabel('上下文窗口', { exact: true });
+  await windowField.fill('12x'); assert.equal(await providerForm.getByRole('button', { name: '保存', exact: true }).isDisabled(), true);
+  await windowField.fill('128k');
   await providerForm.getByRole('button', { name: '测试连接', exact: true }).click();
   await providerForm.getByRole('status').waitFor();
   await shot('provider-form');
@@ -135,6 +139,7 @@ try {
   await providerSheet.getByRole('button', { name: /官方登录/ }).click();
   await providerSheet.locator('.row.selected', { hasText: '官方登录' }).waitFor();
   await providerSheet.getByRole('button', { name: '编辑 测试中转', exact: true }).click();
+  assert.equal(await page.getByRole('dialog', { name: '编辑Claude Code 供应商', exact: true }).getByLabel('上下文窗口', { exact: true }).inputValue(), '128K');
   await page.getByRole('dialog', { name: '编辑Claude Code 供应商', exact: true }).getByRole('button', { name: '删除供应商', exact: true }).click();
   await page.getByRole('button', { name: '确认删除', exact: true }).click();
   await page.getByRole('dialog', { name: '编辑Claude Code 供应商', exact: true }).waitFor({ state: 'detached' });
@@ -324,7 +329,10 @@ try {
   assert.equal(await page.locator('.top-bar').isVisible(), false, 'the chat has a single heading on phones');
   assert.ok(await page.locator('.chat-heading').evaluate(node => node.getBoundingClientRect().height <= 60 + 32), 'the heading stays on one row');
   assert.ok(await page.locator('.chat-heading .icon-button').first().evaluate(node => node.getBoundingClientRect().top >= 32), 'the chat heading clears the status bar');
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 32, topMax: 32, bottom: 24, bottomMax: 24 } });
+  assert.equal(await page.locator('.composer').evaluate(node => Math.round(innerHeight - node.getBoundingClientRect().bottom)), 24, 'the composer sits right above the gesture bar, reserving it once');
   await shot('android-chat');
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 32, topMax: 32 } });
   await page.getByLabel('给 AI 的消息').fill('重命名后保留草稿');
   await page.getByRole('button', { name: '会话信息', exact: true }).click();
   await page.getByRole('button', { name: '重命名 / 管理会话', exact: true }).click();
@@ -337,6 +345,9 @@ try {
   await page.getByRole('button', { name: '模型与思考设置' }).click();
   await page.getByRole('group', { name: '选择模型', exact: true }).getByRole('button', { name: /Claude Test/ }).click();
   await page.getByRole('button', { name: '高', exact: true }).click();
+  await page.getByRole('group', { name: '选择模型', exact: true }).getByLabel('上下文窗口 1M', { exact: true }).first().waitFor();
+  assert.ok(await page.locator('.sheet-footer').evaluate(node => Math.abs(node.getBoundingClientRect().bottom - node.closest('.sheet').getBoundingClientRect().bottom) <= 1), 'nothing shows below the confirm button');
+  assert.ok(await page.locator('.model-size').nth(1).evaluate(node => node.closest('.row').getBoundingClientRect().right - node.getBoundingClientRect().right <= 20), 'window sizes are right aligned');
   await shot('chat-model-effort');
   // 真实目录有九个模型；列表不能再自带一个矮滚动框把 Opus 藏在下面，整张面板一起滚动。
   assert.equal(await page.getByRole('group', { name: '选择模型', exact: true }).evaluate(node => node.scrollHeight - node.clientHeight), 0, 'the model list scrolls with the sheet, not in a nested box');

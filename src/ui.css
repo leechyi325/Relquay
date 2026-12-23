@@ -180,7 +180,9 @@ body{background:var(--bg)}
 .chat-welcome{display:grid;place-items:center;flex:1;min-height:200px;padding:0}
 .chat-welcome .welcome-symbol{margin:0;opacity:.7}
 
-.composer-wrap{padding:8px 0 8px}
+/* 底部安全区只在这里留一次，输入框贴着它 */
+.main-content.chat-main{padding-bottom:0}.app-shell.has-chat .chat-page{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.composer-wrap{padding:8px 0 0}
 .composer{padding:8px;border:1px solid var(--line);border-radius:var(--r-sheet);background:var(--paper)}
 .composer textarea{display:block;field-sizing:content;width:100%;min-height:40px;max-height:150px;padding:8px 10px 4px;font-size:16px;line-height:1.5}
 .composer footer{display:flex;align-items:center;gap:2px;margin:0}
@@ -197,6 +199,7 @@ body{background:var(--bg)}
 .permission-choices .row small{white-space:normal}
 .permission-choices .row.bypassPermissions strong{color:var(--danger)}
 .permission-choices .row.selected>svg,.model-choices .row.selected>svg{color:var(--accent)}
+.model-choices .row>.model-size{flex:none;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .model-choices,.effort-choices{min-width:0;margin:0;padding:0;border:0}
 .model-choices legend,.effort-choices legend{padding:0;margin:0 0 6px;font-size:12px;color:var(--muted)}
 .effort-choices .segmented{overflow-x:auto}

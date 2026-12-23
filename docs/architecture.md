@@ -1,6 +1,6 @@
 # 架构与合同
 
-适用版本：**0.4.17**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
+适用版本：**0.4.18**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
 
 ## 范围与数据流
 
@@ -105,7 +105,7 @@ Android 使用用户开启的 specialUse 前台服务，每 15 秒顺序轮询�
 
 `TokenLedger`（`server/token-ledger.ts`）从 `~/.claude/projects/**/*.jsonl`（含 `subagents/`）和 `~/.codex/sessions`、`archived_sessions` 提取逐次调用（遵循 `CLAUDE_CONFIG_DIR` / `CODEX_HOME`）。Claude 按 `message.id` 取最后一行，跳过 `<synthetic>`，缓存写入按 5 分钟 / 1 小时分开；Codex 用 `token_usage_record` 的 `response_id` 去重，旧格式用 `token_count` 累计值增量还原，输入中的缓存部分单独拆出。只重读 mtime 或大小变化的文件；结果追加到状态目录的 `token-ledger.jsonl`（只有时间、模型和数字，600 权限），文件戳在 `token-ledger-files.json`。网关启动时和之后每小时收账一次，删除会话前也收一次，因此代理清理旧记录后历史仍在。汇总与计价在 `shared/token-stats.ts`：按客户端传入的时区分日，单价存 `token-prices.json`，缺价的 Token 单独计为 `unpriced`。
 
-上下文：`GET /api/conversations/:id/context` 对 Claude 用同一 Agent SDK 以 `resume` + `persistSession:false`、停用钩子启动进程，调用 `getContextUsage({detail:'summary'})` 后关闭；不发消息、不调用模型，已实测不改动会话记录，85MB 的会话约 1 秒。会话记录未变化时复用结果，没有记录文件时返回 `breakdown: null`、不启动进程。Codex 读线程记录里最后一条 `token_count`。`/context/summary` 只返回总量与窗口，供标题栏标签使用。CloudCLI 重启后会把窗口按 160,000 计算，因此 Claude 的窗口大小取自 `getContextUsage`：每个会话最多为此启动一次进程，之后用 CloudCLI 的最新用量配上记住的窗口；「额度与 Token」里的占用百分比在窗口已知时同样替换。App 会话编号与 Claude 记录文件名可能不同，统一经 CloudCLI 数据库的 `jsonl_path` 换算（`claudeTranscript`）。
+上下文：`GET /api/conversations/:id/context` 对 Claude 用同一 Agent SDK 以 `resume` + `persistSession:false`、停用钩子启动进程，调用 `getContextUsage({detail:'summary'})` 后关闭；不发消息、不调用模型，已实测不改动会话记录，85MB 的会话约 1 秒。会话记录未变化时复用结果，没有记录文件时返回 `breakdown: null`、不启动进程。Codex 读线程记录里最后一条 `token_count`。`/context/summary` 只返回总量与窗口，供标题栏标签使用。CloudCLI 重启后会把窗口按 160,000 计算，因此 Claude 的窗口大小取自 `getContextUsage`：首次读取和换模型（会话偏好、最近回复的模型或供应商窗口变化）时启动一次进程并传入所选模型，其余时候用 CloudCLI 的最新用量配上记住的窗口；「额度与 Token」里的占用百分比在窗口已知时同样替换。App 会话编号与 Claude 记录文件名可能不同，统一经 CloudCLI 数据库的 `jsonl_path` 换算（`claudeTranscript`）。窗口由 `modelWindow`（`shared/context.ts`）决定：供应商的 `windows` 优先，其次是代理报告值；代理对不认识的模型套用默认值（Claude Code 1,000,000，Codex 258,400），此时视为未知。`GET /api/agents/:provider/model-windows` 供模型面板标注窗口：Claude 在一个空会话里依次 `setModel` 后读取（缓存十分钟），Codex 读 `models_cache.json`，启用供应商时用其 `windows`。启用供应商时，主模型的窗口写入 `CLAUDE_CODE_MAX_CONTEXT_TOKENS`（对 Claude 官方模型无效）或 `model_context_window`；二者按代理全局生效，同一供应商的其他模型只在显示上用各自的窗口。
 
 ## 界面样式
 

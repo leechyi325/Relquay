@@ -21,6 +21,8 @@ export const providerFormSchema = z.object({
   baseUrl: z.string().trim().url('接口地址需要以 http:// 或 https:// 开头').max(500).refine(value => /^https?:/i.test(value), '接口地址需要以 http:// 或 https:// 开头'),
   authHeader: z.enum(['bearer', 'x-api-key']).default('bearer'),
   models: z.array(z.string().trim().min(1).max(200)).max(500).default([]),
+  /** 模型的上下文窗口（Token）；代理不认识第三方模型，需要由这里告诉它 */
+  windows: z.record(z.string().max(200), z.number().int().min(1000).max(100_000_000)).default({}),
   mainModel: modelName, opusModel: modelName, sonnetModel: modelName, haikuModel: modelName,
   modelsApi: providerEndpointSchema.optional(), testApi: providerEndpointSchema.optional(), balanceApi: providerEndpointSchema.optional()
 });
