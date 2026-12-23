@@ -7,6 +7,9 @@
 - 改动：`src/math.ts`（公式识别）、`src/markdown.ts`（中文加粗、网址截断、换行、提示块、标签处理）、`src/math-render.ts` / `src/diagram.ts` / `src/markdown-html.ts`（按需加载）、`src/markdown.css`。
 - 依据：统计本机 188 个会话文件，回复中中文相邻加粗 57 处、网址紧跟中文 73 处，用户消息含单个换行 304 条。
 - 验证：`npm test` 124/124（新增 `tests/markdown.test.ts` 8 项）；`test:ui` 通过（62 张截图、无页面错误），新增公式、图表、放大、复制表格与失败图表检查。另用样例页核对深浅主题下 10 余种 Mermaid 图与真实 README。
+- 提交 `e0b8207`，标签 `v0.4.19`（versionCode 26）。CI 测试与 Android APK 构建成功（[打包记录](https://github.com/leechyi325/Relquay/actions/runs/51311676181)，产物 `relquay-debug-apk`）；APK 未下载，签名未独立核对。
+- 2026-12-23 部署到运行实例：服务包 `relquay-server-0.4.19.tar.gz`（SHA-256 `b7588a805bfb9711dd6c85305e6f2fa134274471fbd96f664a2abaf29099eb70`）。运行依赖无变化；备用端口 3099 试运行与升级前空闲检查通过；只重启 `relquay-studio`，`relquay-cloudcli`（PID 1686476）未动；本机与公网健康均为 0.4.19，公网网页文件与服务包一致。备份 `~/relquay/backup-20261223-1040-pre-0.4.19`。
+- 0.4.18 的文档提交 `e62d2a1` 曾在 CI 的 `npm test` 失败一次；代码与通过的 `2166c80` 相同，本地连跑 4 遍未复现，原因未查明。
 - 未验证：真机界面。Mermaid 节点文字中的公式不支持。
 
 ## 0.4.18 上下文窗口按模型计算 · 2026-12-23
