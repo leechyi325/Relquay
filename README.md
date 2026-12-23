@@ -78,7 +78,7 @@ https://github.com/user-attachments/assets/f049a6e0-826f-4ae6-9f05-81e6abdf6efc
 
 项目与 GitHub 仓库均已更名为 **Relquay · 云渡**。已有实例升级时保留原数据目录与服务名；本地仓库可运行 `git remote set-url origin https://github.com/leechyi325/Relquay.git` 更新远程地址。
 
-当前源码版本 **0.4.18**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
+当前源码版本 **0.4.19**，处于早期迭代阶段。首次使用需要部署自己的服务器，再通过浏览器或 Android App 连接。完整步骤见 [安装与首次连接](docs/getting-started.md)。
 
 ### 第一步：准备环境
 
@@ -149,14 +149,14 @@ npm run build
 npm run server:package
 ```
 
-生成 `artifacts/relquay-server-0.4.18.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
+生成 `artifacts/relquay-server-0.4.19.tar.gz` 及同名 `.sha256`，上传到服务器的私有目录。包内有预构建网页、服务端及相关源码、锁文件和文档，**不含依赖、AI 账号、工作台账号、AGENTS.md、项目文件或 APK**。它是联网安装包，不是离线单文件程序；当前不自动发布到 GitHub Releases。
 
 收到包与校验文件后，在两者所在目录执行：
 
 ```bash
-sha256sum -c relquay-server-0.4.18.tar.gz.sha256
+sha256sum -c relquay-server-0.4.19.tar.gz.sha256
 mkdir -p "$HOME/relquay/app"
-tar -xzf relquay-server-0.4.18.tar.gz --strip-components=1 -C "$HOME/relquay/app"
+tar -xzf relquay-server-0.4.19.tar.gz --strip-components=1 -C "$HOME/relquay/app"
 cd "$HOME/relquay/app"
 npm ci --include=dev
 npm ci --prefix upstream
@@ -223,7 +223,7 @@ curl -f http://127.0.0.1:3080/api/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/api/files
 ```
 
-应分别得到健康 JSON（0.4.18）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
+应分别得到健康 JSON（0.4.19）和 **401**。初次试用可从电脑建立 `ssh -L 3080:127.0.0.1:3080 用户@服务器`，在浏览器访问 `http://127.0.0.1:3080`。公网手机使用下一步的 HTTPS。
 
 #### 5. 配置 HTTPS 与后台常驻
 
@@ -326,10 +326,18 @@ docs/      安装、使用、配置和维护说明（media/ 为首页演示成�
 ## 更新记录
 
 <details>
-<summary>展开版本历史（当前 0.4.18）</summary>
+<summary>展开版本历史（当前 0.4.19）</summary>
 
 
-按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.18。
+按版本倒序记录源码变化；部署状态见验证文档。历史条目描述当时行为，当前操作入口以使用指南为准；当前版本 0.4.19。
+
+### 0.4.19 · 2026-12-23
+
+- 新增：数学公式（`$…$`、`$$…$$`、`\(…\)`、`\[…\]`、` ```math `）与 Mermaid 图表（深浅主题配色、点图放大、切回源码；画不出时保留源码）。组件用到时才加载。
+- 新增：提示块（`> [!NOTE]` 等）、脚注与文档目录跳转；`<br>`、上下标、折叠块等安全标签正常显示，脚本与样式不会执行。
+- 修正：中文相邻的加粗露出星号、中文粗体不明显；网址吞掉后面的中文；消息里的单个换行和 `<Button>` 这类标签丢失；任务列表重复显示圆点；宽表格被挤窄。
+- 修正：Android 上放大图片后按返回先关闭图片，不再直接退出对话。
+- Android versionCode 26；服务端接口与运行依赖不变，手机需安装新版 APK。
 
 ### 0.4.18 · 2026-12-23
 

@@ -2,6 +2,13 @@
 
 [返回首页](../README.md) · [架构合同](architecture.md) · [部署维护](deployment.md)
 
+## 0.4.19 公式、图表与 Markdown 修正 · 2026-12-23
+
+- 改动：`src/math.ts`（公式识别）、`src/markdown.ts`（中文加粗、网址截断、换行、提示块、标签处理）、`src/math-render.ts` / `src/diagram.ts` / `src/markdown-html.ts`（按需加载）、`src/markdown.css`。
+- 依据：统计本机 188 个会话文件，回复中中文相邻加粗 57 处、网址紧跟中文 73 处，用户消息含单个换行 304 条。
+- 验证：`npm test` 124/124（新增 `tests/markdown.test.ts` 8 项）；`test:ui` 通过（62 张截图、无页面错误），新增公式、图表、放大、复制表格与失败图表检查。另用样例页核对深浅主题下 10 余种 Mermaid 图与真实 README。
+- 未验证：真机界面。Mermaid 节点文字中的公式不支持。
+
 ## 0.4.18 上下文窗口按模型计算 · 2026-12-23
 
 - 改动：`modelWindow` / `withWindow`（`shared/context.ts`）统一决定窗口；读取上下文时传入会话所选模型，缓存随模型与供应商窗口失效；供应商新增 `windows`；新增 `/api/agents/:provider/model-windows`；聊天页底部安全区只留一次；`.sheet-footer` 抵消面板内边距。

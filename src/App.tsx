@@ -86,7 +86,9 @@ function Workspace({ profile, profiles, target, clearTarget, manageServers, save
     let cleanup: (() => void) | undefined;
     void import('@capacitor/app').then(async ({ App: NativeApp }) => {
       const listener = await NativeApp.addListener('backButton', () => {
-        if (document.querySelector('.viewer .icon-button')) (document.querySelector('.viewer .icon-button') as HTMLButtonElement).click();
+        const picture = document.querySelector<HTMLButtonElement>('.img-zoom-close');
+        if (picture) picture.click();
+        else if (document.querySelector('.viewer .icon-button')) (document.querySelector('.viewer .icon-button') as HTMLButtonElement).click();
         else if (document.querySelector('.sheet header .icon-button')) (Array.from(document.querySelectorAll<HTMLButtonElement>('.sheet header .icon-button')).at(-1))?.click();
         else if (document.querySelector('.terminal-page.is-fullscreen')) document.querySelector<HTMLButtonElement>('[aria-label="退出终端全屏"]')?.click();
         else if (tab === 'files' && document.querySelectorAll('.files-page .breadcrumbs button').length > 1) {

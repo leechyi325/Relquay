@@ -1,6 +1,6 @@
 # 路线图与竞品对照
 
-适用版本：**0.4.18**。[返回首页](../README.md) · [验证记录](validation.md) · [架构合同](architecture.md)
+适用版本：**0.4.19**。[返回首页](../README.md) · [验证记录](validation.md) · [架构合同](architecture.md)
 
 本页记录下一步优化方向和对同类项目的调研。仓库此前没有正式待办清单，这里是唯一的维护入口；做完一项就划掉并在验证记录写明证据。
 
@@ -54,6 +54,6 @@
 4. 队列：编辑已排队消息；"打断并发送"。
 5. 文件预览：CSV/TSV 表格视图；Office 文档（docx/xlsx/pptx）文本预览；Android 上"用其他应用打开""分享"。
 6. 问答目录：服务器端全会话搜索（现在只搜已加载内容）。
-7. Markdown：LaTeX 与 Mermaid（体积大，按需懒加载，先评估收益）。
+7. ~~Markdown：LaTeX 与 Mermaid~~（已做，按需加载）。未做：Mermaid 节点文字里的公式。
 8. 清理：`npm run test:ui` 的 `check-ui.mjs` 在 Markdown 任务列表复选框处失败（改动前的 HEAD 同样失败），且仍期望旧的会话分组文案；服务器上的旧目录 `~/relquay/upstream-old-20261113` 与旧版 0.4.6 APK 下载。
 9. 已知缺口（文档早已声明）：无 Git 图形界面、无项目级扩展覆盖管理、无 FCM/Telegram 推送、安装脚本不是通用安装器。

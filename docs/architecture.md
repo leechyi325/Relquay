@@ -1,6 +1,6 @@
 # 架构与合同
 
-适用版本：**0.4.18**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
+适用版本：**0.4.19**。[返回首页](../README.md) · [部署维护](deployment.md) · [验证记录](validation.md)
 
 ## 范围与数据流
 
@@ -55,7 +55,10 @@ CloudCLI 保持稳定应用会话 ID。自有 Codex 原生 thread ID 作为别�
 
 网关用 `server/history-cache.ts` 缓存 Claude 历史页：从 CloudCLI 数据库查到会话文件，以其修改时间和大小为凭据，不变则直接返回内存中的页（最多 64 页、64MB，同一页的并发请求共用一次解析；空应答、错误不缓存；查不到文件就不缓存）。聊天界面由 `shared/fold.ts` 把每个问题下的思考、工具调用/结果和中途说明收成一个折叠项，只留最后的回答；运行中最后一段文字先当作回答，之后又有新步骤才并入折叠项；`presentEvents` 给每行加 `runTurn`，使没有用户回显的排队消息第二轮也能分段。
 手机本地存储（localStorage）保存两类内容，都按服务器地址分区，退出登录或移除服务器时清除：历史缓存 `relquay.history:*`（每会话最近一页，永远以服务器返回为准）与未发送草稿 `relquay.draft:*`（`src/drafts.ts`，内容为空即删除，单条上限 2 万字，存储被禁用时静默跳过）。消息复制、表格复制（`TableBlock` 从渲染后的单元格取文本，制表符分隔）和图片放大（`ZoomImage`，仅 https 图片）在 `src/ChatMarkdown.tsx`。
-Markdown 使用应用自己的 React 组件和 GFM，支持表格、任务列表、删除线、语义标题/列表/引用、代码语言与复制。跳过原始 HTML，外链只允许 HTTP(S)。交互参考 [HAPI](https://github.com/tiann/hapi/tree/65c8dc727a55b8bc14b8a17fc6ded6ca5846dd9d/web/src/components/assistant-ui) 与 [Paseo](https://github.com/getpaseo/paseo/blob/902b0c7a1637cc7a6c2ee268dca8161965a35def/docs/markdown-renderer.md)，没有直接复制其产品源码。
+Markdown 使用应用自己的 React 组件和 GFM，支持表格、任务列表、删除线、语义标题/列表/引用、代码语言与复制，外链只允许 HTTP(S)。
+语法在 `src/markdown.ts`（无 DOM，可直接在 Node 测试）：中文相邻的加粗、网址在中文标点处截断、对话中保留单个换行、提示块。公式由 `src/math.ts` 在 Markdown 解析之前取出并换成占位符，因此公式里的 `_`、`*`、`|`、反斜杠不受影响；落在代码或链接里的占位符会还原。`$` 按成对规则判断，价格与 shell 变量保持原文。
+KaTeX（`src/math-render.ts`）、Mermaid（`src/diagram.ts`）和 HTML 解析（`src/markdown-html.ts`）都在第一次用到时才加载；这些库只参与网页构建，属于开发依赖，服务器运行时不需要。HTML 只放行 GitHub 的安全标签清单，用户消息中的标签和回复里的未知标签按原文显示。Mermaid 使用 `strict` 模式，生成的 SVG 以图片方式显示，图中的脚本和链接不会执行。Vite 构建时去掉 KaTeX 的 woff/ttf 字体，只留 woff2。
+交互参考 [HAPI](https://github.com/tiann/hapi/tree/65c8dc727a55b8bc14b8a17fc6ded6ca5846dd9d/web/src/components/assistant-ui) 与 [Paseo](https://github.com/getpaseo/paseo/blob/902b0c7a1637cc7a6c2ee268dca8161965a35def/docs/markdown-renderer.md)，没有直接复制其产品源码。
 
 Claude 的事件游标每轮从 1 开始；重连后若上一轮已经结束（`chat_subscribed.isProcessing=false`），客户端读取最新一页历史替换最近内容，保留已加载的更早页和未确认的发送。网关每 25 秒对客户端 ping，回收失效连接；客户端回到前台时用 `relquay.ping` 探测连接，5 秒无回应立即重连。CloudCLI 广播的 `session_upserted`、`scheduled_messages_changed` 等帧不进入消息列表，也不改变运行状态。
 

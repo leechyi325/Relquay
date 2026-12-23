@@ -1,0 +1,53 @@
+/* Markdown 正文。不分层，覆盖旧样式里的正文规则；颜色全部取自主题变量。 */
+/* 全局关闭了合成字形，而安卓的中文字体多半只有常规字重：不打开的话中文加粗和标题看不出来。 */
+.markdown{font-synthesis:weight style;tab-size:4}
+.markdown strong,.markdown b,.markdown th{font-weight:650}
+.markdown :is(h1,h2,h3,h4,h5,h6){font-weight:650;line-height:1.5}
+.markdown h4{font-size:15px;margin:18px 0 8px}
+.markdown :is(h5,h6){font-size:14px;margin:16px 0 8px}
+.markdown h6{color:var(--muted)}
+.markdown hr{height:0;margin:20px 0;border:0;border-top:1px solid var(--line)}
+.markdown :is(sub,sup){font-size:.75em;line-height:0}
+.markdown kbd{padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--paper);font:.85em ui-monospace,monospace}
+.markdown details:not(.doc-meta){margin:0 0 12px}
+.markdown summary{cursor:pointer}
+.markdown a img{display:inline-block;max-width:100%;height:auto;margin:0;vertical-align:middle}
+
+.markdown :is(ul,ol){padding-left:24px}
+.markdown li>:is(ul,ol){margin:0}
+.markdown li.task-list-item{list-style:none}
+.markdown li.task-list-item>input[type=checkbox],.markdown li.task-list-item>p>input[type=checkbox]{width:15px;height:15px;margin:0 7px 0 -22px;vertical-align:-2px;accent-color:var(--accent)}
+
+.markdown blockquote{margin:0 0 14px;padding:8px 14px;border-left:3px solid var(--line);border-radius:0 8px 8px 0;background:var(--soft);color:var(--ink)}
+.markdown blockquote>:last-child{margin-bottom:0}
+.markdown .callout{--tone:var(--muted);border-left-color:var(--tone)}
+.markdown .callout-title{margin:0 0 4px;color:var(--tone);font-size:13px;font-weight:650}
+.markdown :is(.callout-tip,.callout-note){--tone:var(--ok)}
+.markdown .callout-important{--tone:var(--accent)}
+.markdown .callout-warning{--tone:var(--warn)}
+.markdown .callout-caution{--tone:var(--danger)}
+
+.markdown .table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.markdown .table-scroll table{display:table;width:100%;max-width:none;margin:0;border:0;border-collapse:collapse}
+.markdown .table-scroll :is(th,td){min-width:72px;padding:8px 12px;border:0;border-bottom:1px solid var(--line);vertical-align:top}
+.markdown .table-scroll :is(th,td)+:is(th,td){border-left:1px solid var(--line)}
+.markdown .table-scroll tr:last-child>td{border-bottom:0}
+.markdown .table-scroll th{background:var(--soft)}
+
+.markdown .footnotes{margin-top:20px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:.88em}
+.markdown .footnotes>h2{display:none}
+.markdown a:is([data-footnote-ref],[data-footnote-backref]){padding:0 3px;text-decoration:none}
+
+.markdown .math-display{display:block;max-width:100%;margin:12px 0;padding:4px 0;overflow:auto hidden;text-align:center}
+.markdown .math-display .katex-display{margin:0}
+.markdown .katex{font-size:1.12em}
+.markdown .katex *{overflow-wrap:normal}
+.markdown code.math-source{padding:0;background:none;color:inherit;font-size:.9em;white-space:pre-wrap}
+
+.markdown .chat-code pre{overscroll-behavior-x:contain}
+.markdown .diagram .code-heading>span{margin-right:auto}
+.markdown .diagram-view{display:block;width:100%;padding:12px;overflow-x:auto;background:var(--paper);text-align:center;cursor:zoom-in}
+.markdown .diagram-view img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:0;opacity:1}
+.img-zoom.paper{background:var(--paper)}
+.img-zoom.paper img{opacity:1}
+.img-zoom.paper .img-zoom-close{background:var(--soft);color:var(--ink)}

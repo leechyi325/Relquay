@@ -67,6 +67,11 @@ export async function fixture(port = 0) {
       else if (input.content.includes('UI_QUESTION')) publish(sessionId, { kind: 'permission_request', requestId: 'ui-question', toolName: 'AskUserQuestion', input: { questions: [{ header: '实现方式', question: '希望优先实现哪些入口？', multiSelect: true, options: [{ label: '文件', description: '优先完成文件管理' }, { label: '终端', description: '优先完成触屏终端' }] }] } });
       else if (input.content.includes('UI_SLOW')) { publish(sessionId, { kind: 'status', content: '正在处理较长任务' }); setTimeout(() => { publish(sessionId, { kind: 'text', role: 'assistant', content: '较长任务已完成。' }); publish(sessionId, { kind: 'complete' }); }, 3000); }
       else if (input.content.includes('UI_FILES')) { publish(sessionId, { kind: 'text', itemId: 'ui-files', role: 'assistant', content: '已更新 [说明文档](../../README.md:3) 和 `../../example.js:2`，上级目录 `../`，命令 `npm run build` 保持原样。' }); publish(sessionId, { kind: 'complete' }); }
+      else if (input.content.includes('UI_RICH')) {
+        const content = '**结论：**行内公式 $E = mc^2$ 与 \\(a_1 + b_1\\)，单价 $5 到 $10，见 https://example.com/a，完毕。\n\n$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n\n| 符号 | 含义 |\n| --- | --- |\n| $|x|$ | 绝对值<br>非负 |\n\n> [!WARNING]\n> 注意单位\n\n```mermaid\nflowchart LR\n  A[开始] --> B{通过？}\n  B -->|是| C[完成]\n```\n\n```mermaid\nflowchart LR\n  A[ -->\n```';
+        for (let end = 60; end < content.length; end += 60) publish(sessionId, { kind: 'stream_delta', itemId: 'ui-rich', content: content.slice(end - 60, end) });
+        publish(sessionId, { kind: 'text', itemId: 'ui-rich', role: 'assistant', content }); publish(sessionId, { kind: 'complete' });
+      }
       else if (input.content.includes('UI_MARKDOWN')) {
         publish(sessionId, { kind: 'thinking', itemId: 'ui-thought', mode: 'delta', channel: 'summary', content: '开头完整保留。\n\n' });
         publish(sessionId, { kind: 'status', content: '正在核对' });

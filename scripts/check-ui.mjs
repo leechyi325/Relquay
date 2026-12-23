@@ -437,6 +437,25 @@ try {
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'const message = "中文代码";\nconsole.log(message);');
   await thought.locator('summary').click();
   await page.locator('.chat-code').scrollIntoViewIfNeeded(); await shot('chat-markdown-code-table');
+  // 公式、图表与中文排版：自己发的消息保留换行和标签，回复按格式显示，画不出的图保留源码。
+  await page.getByLabel('给 AI 的消息').fill('UI_RICH 第一行\n第二行 <Button>');
+  await page.getByRole('button', { name: '发送消息', exact: true }).click();
+  const rich = page.locator('.assistant-message').last(), asked = page.locator('.user-message').last();
+  await rich.locator('.math-display .katex').waitFor(); await rich.locator('.diagram-view img').waitFor();
+  assert.equal(await asked.locator('.markdown br').count(), 1); assert.match(await asked.innerText(), /<Button>/);
+  assert.equal(await rich.locator('.math-inline .katex').count(), 3); assert.match(await rich.locator('p').first().innerText(), /\$5 到 \$10/);
+  assert.equal(await rich.locator('p strong').first().innerText(), '结论：'); assert.equal(await rich.locator('a[href="https://example.com/a"]').innerText(), 'https://example.com/a');
+  assert.equal(await rich.locator('tbody td').count(), 2); await rich.locator('.callout-warning').waitFor();
+  assert.ok(await rich.locator('.diagram-view img').evaluate(node => node.decode().then(() => node.naturalWidth > 50)), 'the diagram is a loadable image');
+  await page.evaluate(() => document.fonts.ready); assert.ok(await page.evaluate(() => document.fonts.check('16px KaTeX_Main')), 'formula fonts are bundled');
+  await rich.getByText('mermaid · 未能绘制', { exact: true }).waitFor(); await shot('chat-math');
+  await rich.getByRole('button', { name: '复制表格', exact: true }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '符号\t含义\n$|x|$\t绝对值 非负');
+  await rich.locator('.diagram').first().scrollIntoViewIfNeeded(); await shot('chat-diagram');
+  await rich.getByRole('button', { name: '查看源码', exact: true }).click(); await rich.locator('.diagram pre').filter({ hasText: '通过？' }).waitFor();
+  await rich.getByRole('button', { name: '查看图表', exact: true }).click(); await rich.getByRole('button', { name: '放大图表', exact: true }).click();
+  await page.getByRole('dialog', { name: '图片预览' }).waitFor(); await shot('chat-diagram-zoom');
+  await page.getByRole('button', { name: '关闭图片预览', exact: true }).click();
   await page.getByLabel('给 AI 的消息').fill('UI_APPROVAL');
   await page.getByRole('button', { name: '发送消息', exact: true }).click();
   const approval = page.getByRole('dialog', { name: '审阅这次操作' });
